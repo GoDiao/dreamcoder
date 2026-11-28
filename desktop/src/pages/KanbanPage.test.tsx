@@ -10,6 +10,7 @@ vi.mock('../i18n', () => ({
 }))
 
 import { KanbanPage } from './KanbanPage'
+import '../components/workspace/WorkspacePanel'
 import { FIXTURE_BOARD, FIXTURE_PROJECT, fixtureCard, fixtureView } from '../components/kanban/kanbanFixture'
 import { useKanbanStore } from '../stores/kanbanStore'
 import { useSessionStore } from '../stores/sessionStore'

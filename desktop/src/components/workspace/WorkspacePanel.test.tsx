@@ -127,6 +127,10 @@ function previewText(view: Awaited<ReturnType<typeof renderPanel>>) {
   return shadow ? Array.from(shadow.querySelectorAll('[data-line]')).map((row) => row.textContent).join('\n') : root.textContent
 }
 
+function previewLimitButton(view: Awaited<ReturnType<typeof renderPanel>>, name: string) {
+  return within(view.getByText(name).closest('div')!).getByRole('button', { name })
+}
+
 async function selectWorkspaceCodeText(
   view: Awaited<ReturnType<typeof renderPanel>>,
   startLine: number,
@@ -1080,12 +1084,12 @@ describe('WorkspacePanel', () => {
 
     expect(highlightedCode).toContain('line 1')
     expect(highlightedCode).not.toContain('line 2001')
-    await clickElement(view.getByRole('button', { name: 'Show all loaded lines' }))
+    await clickElement(previewLimitButton(view, 'Show all loaded lines'))
 
     await waitFor(() => {
-      expect(view.getByRole('button', { name: 'Collapse preview' })).toBeTruthy()
+      expect(previewLimitButton(view, 'Collapse preview')).toBeTruthy()
     })
-    expect(view.getByRole('button', { name: 'Collapse preview' })).toBeTruthy()
+    expect(previewLimitButton(view, 'Collapse preview')).toBeTruthy()
   })
 
   it('keeps diff rows intrinsically wide so H5 users can scroll sideways', async () => {
@@ -1134,12 +1138,12 @@ describe('WorkspacePanel', () => {
     expect(highlightedCode).toContain('const line1 = 1')
     expect(highlightedCode).toContain('const line2000 = 2000')
     expect(highlightedCode).not.toContain('const line2001 = 2001')
-    await clickElement(view.getByRole('button', { name: 'Show all loaded lines' }))
+    await clickElement(previewLimitButton(view, 'Show all loaded lines'))
 
     await waitFor(() => {
       expect(previewText(view)).toContain('const line2300 = 2300')
     })
-    expect(view.getByRole('button', { name: 'Collapse preview' })).toBeTruthy()
+    expect(previewLimitButton(view, 'Collapse preview')).toBeTruthy()
   }, 20_000)
 
   it('renders image previews from workspace files', async () => {

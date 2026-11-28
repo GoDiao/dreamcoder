@@ -30,7 +30,7 @@ function makeRequest(method: string, urlStr: string): { req: Request; url: URL; 
   return { req, url, segments }
 }
 
-async function getPort(): Promise<number> {
+async function occupyPort(): Promise<{ port: number; release: () => Promise<void> }> {
   return await new Promise((resolve, reject) => {
     const server = createServer()
     server.on('error', reject)
@@ -40,25 +40,12 @@ async function getPort(): Promise<number> {
         server.close(() => reject(new Error('Failed to allocate a local port')))
         return
       }
-      server.close(() => resolve(address.port))
+      resolve({
+        port: address.port,
+        release: () => new Promise((released) => server.close(() => released())),
+      })
     })
   })
-}
-
-async function waitForHttp(url: string, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  let lastError = ''
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url)
-      if (response.ok) return
-      lastError = `HTTP ${response.status}`
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error)
-    }
-    await Bun.sleep(100)
-  }
-  throw new Error(`Timed out waiting for ${url}${lastError ? ` (${lastError})` : ''}`)
 }
 
 describe('DiagnosticsService', () => {
@@ -157,7 +144,7 @@ describe('DiagnosticsService', () => {
   })
 
   test('keeps fatal startup errors visible on stderr while recording diagnostics', async () => {
-    const port = await getPort()
+    const { port, release } = await occupyPort()
     const serverArgs = ['bun', 'run', 'src/server/index.ts', '--host', '127.0.0.1', '--port', String(port)]
     const modelsDevCache = path.join(tmpDir, 'dreamcoder', 'cache', 'models-dev.json')
     await fs.mkdir(path.dirname(modelsDevCache), { recursive: true })
@@ -166,16 +153,7 @@ describe('DiagnosticsService', () => {
       ...process.env,
       DREAMCODER_CONFIG_DIR: tmpDir,
     }
-    const server = Bun.spawn(serverArgs, {
-      cwd: process.cwd(),
-      env,
-      stdout: 'ignore',
-      stderr: 'ignore',
-    })
-
     try {
-      await waitForHttp(`http://127.0.0.1:${port}/health`, 10_000)
-
       const duplicate = Bun.spawn(serverArgs, {
         cwd: process.cwd(),
         env,
@@ -202,10 +180,9 @@ describe('DiagnosticsService', () => {
         summary: `Failed to start server. Is port ${port} in use?`,
       })
     } finally {
-      server.kill()
-      await server.exited.catch(() => undefined)
+      await release()
     }
-  })
+  }, 30_000)
 })
 
 describe('diagnostics API', () => {

@@ -1,9 +1,12 @@
 import '@testing-library/jest-dom'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { preloadHighlighter } from '@pierre/diffs'
 import { sessionsApi, type SessionTurnCheckpoint } from '../../api/sessions'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { CurrentTurnChangeCard } from './CurrentTurnChangeCard'
+
+await preloadHighlighter({ themes: ['github-light', 'github-dark'], langs: ['markdown'] })
 
 const checkpoint = (filesChanged: string[], insertions = 418, deletions = 0): SessionTurnCheckpoint => ({
   target: { targetUserMessageId: 'user-1', userMessageIndex: 0, userMessageCount: 1 },

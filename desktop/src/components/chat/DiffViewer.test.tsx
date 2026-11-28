@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { preloadHighlighter } from '@pierre/diffs'
 import { DiffViewer } from './DiffViewer'
+import './DiffViewerBody'
+
+await preloadHighlighter({ themes: ['github-light', 'github-dark'], langs: ['typescript'] })
 
 describe('DiffViewer', () => {
   it('shows the file header at once and renders the diff body after it loads on first use', async () => {
