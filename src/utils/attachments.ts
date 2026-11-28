@@ -3224,7 +3224,7 @@ export function getTaskReminderTurnCounts(messages: Message[]): {
   let lastReminderIndex = -1
   let assistantTurnsSinceTaskManagement = 0
   let assistantTurnsSinceReminder = 0
-  const seenRequestIds = new Set<string>()
+  const seenResponseIds = new Set<string>()
 
   // Iterate backwards to find most recent events
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -3236,9 +3236,9 @@ export function getTaskReminderTurnCounts(messages: Message[]): {
         continue
       }
 
-      const isNewResponse =
-        !message.requestId || !seenRequestIds.has(message.requestId)
-      if (message.requestId) seenRequestIds.add(message.requestId)
+      const responseId = message.message.id
+      const isNewResponse = !seenResponseIds.has(responseId)
+      seenResponseIds.add(responseId)
 
       // Check for TaskCreate or TaskUpdate usage BEFORE incrementing counter
       if (
