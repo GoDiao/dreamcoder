@@ -1184,11 +1184,13 @@ function describeMemoryFile(file: MemoryFileInfo): string {
       ? ' (project instructions, checked into the codebase)'
       : file.type === 'Local'
         ? " (user's private project instructions, not checked in)"
-        : feature('TEAMMEM') && file.type === 'TeamMem'
-          ? ' (shared team memory, synced across the organization)'
-          : file.type === 'AutoMem'
-            ? " (user's auto-memory, persists across conversations)"
-            : " (user's private global instructions for all projects)"
+        : file.type === 'Managed'
+          ? ' (organization-managed instructions)'
+          : feature('TEAMMEM') && file.type === 'TeamMem'
+            ? ' (shared team memory, synced across the organization)'
+            : file.type === 'AutoMem'
+              ? " (user's auto-memory, persists across conversations)"
+              : " (user's private global instructions for all projects)"
 
   const content = file.content.trim()
   if (feature('TEAMMEM') && file.type === 'TeamMem') {
