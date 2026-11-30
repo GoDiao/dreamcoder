@@ -2344,24 +2344,27 @@ async function* queryModel(
           throw new Error("Stream idle timeout - no chunks received");
         }
 
-        // Detect when the stream completed without producing any assistant messages.
-        // This covers two proxy failure modes:
-        // 1. No events at all (!partialMessage): proxy returned 200 with non-SSE body
-        // 2. Partial events (partialMessage set but no content blocks completed AND
-        //    no stop_reason received): proxy returned message_start but stream ended
-        //    before content_block_stop and before message_delta with stop_reason
+        // Detect a stream that ended before the reply was complete. Three cases:
+        // 1. No events at all (!partialMessage): proxy returned 200 with a
+        //    non-SSE body
+        // 2. Partial events, no content block completed and no stop_reason:
+        //    the stream died right after message_start
+        // 3. Content blocks completed but no message_delta ever carried a
+        //    stop_reason: a relay closed the connection mid-answer. The partial
+        //    answer must not be handed to the user as a finished reply, so it is
+        //    retracted and the stream restarted (P-RES-04, #269).
         // BetaMessageStream had the first check in _endRequest() but the raw Stream
         // does not - without it the generator silently returns no assistant messages,
         // causing "Execution error" in -p mode.
-        // Note: We must check stopReason to avoid false positives. For example, with
-        // structured output (--json-schema), the model calls a StructuredOutput tool
-        // on turn 1, then on turn 2 responds with end_turn and no content blocks.
-        // That's a legitimate empty response, not an incomplete stream.
-        if (!partialMessage || (newMessages.length === 0 && !stopReason)) {
+        // Note: stop_reason present with no content blocks stays a legitimate empty
+        // reply. For example, with structured output (--json-schema), the model
+        // calls a StructuredOutput tool on turn 1, then on turn 2 responds with
+        // end_turn and no content blocks.
+        if (!partialMessage || !stopReason) {
           logForDebugging(
             !partialMessage
               ? "Stream completed without receiving message_start event - triggering non-streaming fallback"
-              : "Stream completed with message_start but no content blocks completed - triggering non-streaming fallback",
+              : "Stream completed without a stop_reason - treating the reply as incomplete",
             { level: "error" },
           );
           logEvent("tengu_stream_no_events", {
@@ -2370,7 +2373,11 @@ async function* queryModel(
             request_id: (streamRequestId ??
               "unknown") as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
           });
-          throw new Error("Stream ended without receiving any events");
+          throw new Error(
+            !partialMessage
+              ? "Stream ended without receiving any events"
+              : "Stream ended before the reply was complete",
+          );
         }
 
         // Log summary if any stalls occurred during streaming
