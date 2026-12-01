@@ -27,27 +27,11 @@ function responses(count: number): Message[] {
 
 describe('getTaskReminderTurnCounts', () => {
   test('counts complete responses by message id without request ids', () => {
-    const messages = responses(10)
-
-    expect(messages.every((message) => message.type === 'assistant')).toBe(true)
-    expect(
-      messages.every(
-        (message) => message.type === 'assistant' && !message.requestId,
-      ),
-    ).toBe(true)
-    expect(
-      new Set(
-        messages.map((message) =>
-          message.type === 'assistant' ? message.message.id : undefined,
-        ),
-      ).size,
-    ).toBe(10)
-
     expect(getTaskReminderTurnCounts(responses(9))).toEqual({
       turnsSinceLastTaskManagement: 9,
       turnsSinceLastReminder: 9,
     })
-    expect(getTaskReminderTurnCounts(messages)).toEqual({
+    expect(getTaskReminderTurnCounts(responses(10))).toEqual({
       turnsSinceLastTaskManagement: 10,
       turnsSinceLastReminder: 10,
     })
