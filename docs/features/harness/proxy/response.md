@@ -62,13 +62,13 @@
 
 ### P-RES-04 上游在结束标记之前正常关闭连接，被当成正常结束，回答被截断且不重试
 
-- 状态：已在 #263 修复：chat 流既没有 `finish_reason` 也没有 `[DONE]` 就结束时、Responses 流没有 `response.completed`/`incomplete`/`failed` 就结束时，代理发 SSE `error`（「The provider closed the stream before the reply finished.」）。只有 `[DONE]` 没有 `finish_reason` 仍按正常结束。CLI 收到后撤回部分回复并重新建立流，见 P-RES-06。直连路径（anthropic 格式）上，已有块完成、但没有 message_delta 就关闭的流原先按正常结束处理，现按不完整处理：抛出可重试错误，由同一条恢复路径撤回部分回复并重建流。
+- 状态：已在 #263 修复：chat 流既没有 `finish_reason` 也没有 `[DONE]` 就结束时、Responses 流没有 `response.completed`/`incomplete`/`failed` 就结束时，代理发 SSE `error`（「The provider closed the stream before the reply finished.」）。只有 `[DONE]` 没有 `finish_reason` 仍按正常结束。CLI 收到后撤回部分回复并重新建立流，见 P-RES-06。直连路径（anthropic 格式）在 #269 修复：流结束时没有收到 stop_reason，不论是否有块完成，都抛出可重试错误，同样撤回部分回复并重新建立流。
 - 类型：问题
 - 严重程度：中
 - 现状：
   1. chat 流：`reader.read()` 返回 done 后进入 `finalizeStream`（openaiChatStreamToAnthropic.ts:81-82, 135-140）。只要之前有过合法 chunk，就关闭所有块并补一个 `stop_reason: end_turn`、`output_tokens: 0` 的 `message_delta` 和 `message_stop`（:508-527）。没有收到 `finish_reason` 与收到 `stop` 无法区分。
   2. Responses 流：读完后直接 `controller.close()`（openaiResponsesStreamToAnthropic.ts:105），没有 `message_delta`、没有 `message_stop`，未收到 `.done` 的文本块和工具块也不关闭。
-  3. CLI：没有 message_start，或流结束时没收到 stop_reason（不论是否有块完成），都判为异常并重试（src/services/api/claude.ts:2347-2380）。chat 路径补了 end_turn，Responses 路径已关闭的块已经产出消息，两种情况都通过检查，回合按正常结束处理。
+  3. CLI：只有“没有 message_start”或“没有完成任何块且没有 stop_reason”才判为异常并回退（src/services/api/claude.ts:2400-2413）。chat 路径补了 end_turn，Responses 路径已关闭的块已经产出消息，两种情况都通过检查，回合按正常结束处理。
 - 场景：经中转站（反向代理有读超时）调用 DeepSeek 推理模型，长回答输出到一半时中转站正常关闭分块响应。用户看到半截回答、没有任何提示；如果截在工具参数中间，工具块被关闭，参数 JSON 不完整，CLI 解析成 `{}` 后执行（见 P-RES-07）。用量为 0（见 P-RES-01）。
 - 参考：
   - Codex：`Ok(None)`（流结束）而没有 `response.completed` 时报 “stream closed before response.completed”（codex:codex-api/src/sse/responses.rs:574-579），属可重试错误（codex:protocol/src/error.rs:445）。
