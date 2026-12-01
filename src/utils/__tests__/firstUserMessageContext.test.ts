@@ -4,6 +4,7 @@ import { getClaudeMds, getClaudeMdsForSubagent, type MemoryFileInfo } from '../c
 
 const projectFile = { path: '/repo/CLAUDE.md', type: 'Project', content: 'Commit messages in English.' } as MemoryFileInfo
 const memoryIndex = { path: '/mem/MEMORY.md', type: 'AutoMem', content: '- [Uses npm](npm.md)' } as MemoryFileInfo
+const managedFile = { path: '/etc/claude-code/CLAUDE.md', type: 'Managed', content: 'Follow organization policy.' } as MemoryFileInfo
 
 describe('context attached to the first user message', () => {
   test('is presented as automatic context, not as possibly irrelevant', () => {
@@ -39,6 +40,13 @@ describe('context attached to the first user message', () => {
 
     expect(text).not.toContain('Codebase and user instructions')
     expect(text).toContain('/mem/MEMORY.md')
+  })
+
+  test('managed instruction files are labeled as organization-managed', () => {
+    const text = getClaudeMds([managedFile])
+
+    expect(text).toContain('(organization-managed instructions)')
+    expect(text).not.toContain("user's private global instructions")
   })
 
   test('subagents get the instruction files without the memory index', () => {

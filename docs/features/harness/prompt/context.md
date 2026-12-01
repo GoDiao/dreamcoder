@@ -201,6 +201,7 @@
 
 ### T-CTX-11 托管级 CLAUDE.md 被标成「user's private global instructions」
 
+- 状态：已修复（#308）：托管级指令文件使用「organization-managed instructions」标签。
 - 类型：问题
 - 严重程度：低
 - 体量：块头一处，约 54 字符
