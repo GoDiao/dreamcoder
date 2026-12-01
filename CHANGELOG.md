@@ -33,7 +33,8 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
-- Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#278). Thanks @Wenyan0315.
+- Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
+- Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.
 - Asking the agent to change a setting no longer fails: the `update-config` skill builds its settings reference again (#293). Thanks @KingEmma7.
 - The agent can continue a subagent it started when agent teams are off. Teammate names still need agent teams (#298). Thanks @jay23606.
