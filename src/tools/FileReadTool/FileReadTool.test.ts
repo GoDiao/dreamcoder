@@ -41,6 +41,20 @@ async function read(context: ToolUseContext, filePath: string, range: { offset?:
   return { file: data.file, text: String(result.content) }
 }
 
+describe('a text read', () => {
+  it('carries no malware notice', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'frt-notice-'))
+    const filePath = path.join(dir, 'a.ts')
+    await fs.writeFile(filePath, 'export const a = 1\n')
+
+    const { text } = await read(agentContext({}), filePath)
+
+    expect(text).toContain('export const a = 1')
+    expect(text).not.toContain('considered malware')
+    await fs.rm(dir, { recursive: true, force: true })
+  })
+})
+
 describe('a text read that is over the limit', () => {
   let dir: string
   let big: string
