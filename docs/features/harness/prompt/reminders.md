@@ -258,6 +258,7 @@
 - 场景：模型看到嵌套标签，难以判断哪段是文件内容、哪段是系统说明（推断，影响小）。
 - 参考：ZCode 明确禁止嵌套，`wrapSystemReminder` 遇到嵌套直接抛错（`zcode:apps/zcode-cli/packages/core/src/system-reminder/source.ts:256-262`）。
 - 改法方向：T-INJ-01 改完后条款不再出现；空文件警告在 Read 的映射函数里不自带标签，由调用方决定是否包装。
+- 状态：已修复（#313）：`wrapInSystemReminder` 先判断内容是否已是**单个** `<system-reminder>` 块（开头 `</system-reminder>` 的位置等于末尾），是则原样返回。这样 @ 引用、压缩恢复、背景任务通知都不会被再包一层，也不必逐处改映射函数；两段提醒夹着正文这种真·混合内容仍然照常包装。
 - 确定程度：代码确认
 
 ### T-INJ-16 verification 子 agent 每个工具批次都重复一次 222 字符的 CRITICAL 提醒
@@ -376,7 +377,7 @@
 | T-INJ-12 | 跨会话/看板消息并进无关工具结果，固定说明每条重复 | 优化 | 低 | 440~808/条 |
 | T-INJ-13 | 压缩摘要指向超过 Read 上限的 JSONL transcript | 问题 | 低 | 325/606 每次压缩 |
 | T-INJ-14 | 多处「不要告诉用户」措辞 | 优化 | 低 | 60~110/处 |
-| T-INJ-15 | system-reminder 嵌套 | 问题 | 低 | 37/处 |
+| T-INJ-15 | system-reminder 嵌套 | 已修复 | 低 | 37/处 |
 | T-INJ-16 | verification 子 agent 每批次重复 CRITICAL 提醒 | 优化 | 低 | 259/次请求 |
 | T-INJ-17 | 恢复时插入续跑指令和假 assistant 回复，但不续跑 | 问题 | 低 | 56/次重启 |
 | T-INJ-18 | 中断结果不说明可能已部分执行 | 优化 | 低 | 126/工具 |
