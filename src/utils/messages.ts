@@ -192,6 +192,10 @@ export function withMemoryCorrectionHint(message: string): string {
 export const INTERRUPT_MESSAGE = '[Request interrupted by user]'
 export const INTERRUPT_MESSAGE_FOR_TOOL_USE =
   '[Request interrupted by user for tool use]'
+// What a tool result says after an interruption. The tool has already started,
+// so the model cannot treat the interruption as "nothing happened".
+export const INTERRUPTED_TOOL_RESULT_NOTE =
+  'The tool may have partly run: check the output above before assuming nothing happened.'
 export const CANCEL_MESSAGE =
   "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
 export const REJECT_MESSAGE =
