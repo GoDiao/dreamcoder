@@ -262,6 +262,7 @@
 
 ### T-INJ-16 verification 子 agent 每个工具批次都重复一次 222 字符的 CRITICAL 提醒
 
+- 状态：已修复（#316）：提醒在一个请求里只发一次。发送前检查对话中最后一条用户消息之后是否已有副本，工具批次之间不再重置；新的用户消息之后照常再发一次。
 - 类型：优化
 - 严重程度：低
 - 体量：259 字符（含包装）× verification 子 agent 的每次请求
@@ -377,7 +378,7 @@
 | T-INJ-13 | 压缩摘要指向超过 Read 上限的 JSONL transcript | 问题 | 低 | 325/606 每次压缩 |
 | T-INJ-14 | 多处「不要告诉用户」措辞 | 优化 | 低 | 60~110/处 |
 | T-INJ-15 | system-reminder 嵌套 | 问题 | 低 | 37/处 |
-| T-INJ-16 | verification 子 agent 每批次重复 CRITICAL 提醒 | 优化 | 低 | 259/次请求 |
+| T-INJ-16 | verification 子 agent 每批次重复 CRITICAL 提醒（已修复 #316） | 优化 | 低 | 259/次请求 |
 | T-INJ-17 | 恢复时插入续跑指令和假 assistant 回复，但不续跑 | 问题 | 低 | 56/次重启 |
 | T-INJ-18 | 中断结果不说明可能已部分执行 | 优化 | 低 | 126/工具 |
 | T-INJ-19 | 子目录 CLAUDE.md 无指令说明，不读 AGENTS.md | 问题 | 低 | 52 + 内容 |
