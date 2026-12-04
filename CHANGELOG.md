@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- The verification subagent's CRITICAL reminder is sent once per request instead of on every tool batch, so a long verification no longer carries a copy of the same 222-character reminder after each step (#279, T-INJ-16). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.
