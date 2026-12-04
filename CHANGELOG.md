@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **Two reminders no longer ask the model to keep themselves from you.** The task reminder and the date-change notice dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#279). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.
