@@ -297,7 +297,7 @@
   - 之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
 - 场景：Bash 跑 `npm install && npm run migrate` 时用户停止，迁移已执行一半。模型看到的文字暗示动作没发生，下一轮可能直接重跑迁移（推断）。
 - 参考：Codex 的 `<turn_aborted>`：「The user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.」（`codex:core/src/context/turn_aborted.rs:11-13`）。ZCode 标记与 DreamCoder 相同，被取消的工具统一用 `REJECT_MESSAGE` 文字（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/interrupt-marker.ts:11-16`）。
-- 状态：已修复：已经开始执行的工具被中断时，结果在中断标记后追加一句「The tool may have partly run: check the output above before assuming nothing happened.」（`formatError` 的 `ShellError.interrupted` 与 `AbortError` 两条路径）。未执行就被取消的工具保持只发 `CANCEL_MESSAGE`——那一步确实什么都没做，说「可能已部分执行」反而不对。
+- 状态：已修复（#314）：已经开始执行的工具被中断时，结果在中断标记后追加一句「The tool may have partly run: check the output above before assuming nothing happened.」（`formatError` 的 `ShellError.interrupted` 与 `AbortError` 两条路径）。未执行就被取消的工具保持只发 `CANCEL_MESSAGE`——那一步确实什么都没做，说「可能已部分执行」反而不对。
 - 改法方向：Bash 等有副作用的工具被中断时，结果补一句「命令可能已部分执行，继续前先检查状态」。
 - 确定程度：代码确认（模型行为为推断）
 
