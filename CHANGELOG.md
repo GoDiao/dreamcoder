@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **A reminder is never wrapped in another reminder.** When a notice already arrives as a `<system-reminder>` — a `@`-referenced file read, a restored file after compaction, a background-task notice — it reaches the model as one block instead of two nested ones, so the model no longer has to work out which tag holds the file and which holds the system note (#279, T-INJ-15). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.

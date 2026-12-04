@@ -3065,7 +3065,27 @@ export function handleMessageFromStream(
   }
 }
 
+/**
+ * True when `content` is already exactly one `<system-reminder>` block.
+ * A reminder that arrives wrapped (background-task notices, briefs, memory
+ * staleness notes) must not get a second wrapper: nested reminders are noise
+ * the model has to unwrap before it can read the notice.
+ */
+function isSingleSystemReminder(content: string): boolean {
+  const trimmed = content.trim()
+  const open = '<system-reminder>'
+  const close = '</system-reminder>'
+  if (!trimmed.startsWith(open) || !trimmed.endsWith(close)) {
+    return false
+  }
+  // Only one top-level block: no closing tag before the final one.
+  return trimmed.indexOf(close) === trimmed.length - close.length
+}
+
 export function wrapInSystemReminder(content: string): string {
+  if (isSingleSystemReminder(content)) {
+    return content
+  }
   return `<system-reminder>\n${content}\n</system-reminder>`
 }
 
