@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **The agent reports progress when it works silently for a while.** After five replies in a row that call tools without saying anything, it gets one reminder to keep you posted, and a normal reply resets the count (#279, T-INJ-20). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.
