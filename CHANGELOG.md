@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **A resumed session no longer shows a reply the agent never gave.** Sessions saved before the resume fix still carried a made-up user message "Continue from where you left off." and an assistant "No response requested."; resuming now drops both, so your next message is not read as an answer that continued the old plan (#279, T-INJ-17). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.
