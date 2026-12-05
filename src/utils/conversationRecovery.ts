@@ -26,6 +26,8 @@ import {
   filterUnresolvedToolUses,
   filterWhitespaceOnlyAssistantMessages,
   isToolUseResultMessage,
+  NO_RESPONSE_REQUESTED,
+  SYNTHETIC_MODEL,
 } from './messages.js'
 import { copyPlanForResume } from './plans.js'
 import { processSessionStartHooks } from './sessionStart.js'
@@ -41,6 +43,9 @@ import {
   removeExtraFields,
 } from './sessionStorage.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
+
+// Text of the meta message the old recovery path appended before #270.
+const LEGACY_CONTINUATION_TEXT = 'Continue from where you left off.'
 
 // Dead code elimination: ant-only tool names are conditionally required so
 // their strings don't leak into external builds. Static imports always bundle.
@@ -211,13 +216,59 @@ export function deserializeMessagesWithInterruptDetection(
       filteredThinking,
     ) as NormalizedMessage[]
 
-    const turnInterruptionState = detectTurnInterruption(filteredMessages)
+    // Drop the pair a resume used to append before #270: a meta
+    // "Continue from where you left off." user message and an assistant
+    // "No response requested." sentinel. Sessions written by older builds
+    // still contain them, and on resume they read as an assistant turn that
+    // said nothing, which can hold up the user's next instruction (#279,
+    // T-INJ-17). Removing them here also keeps detectTurnInterruption from
+    // mistaking the sentinel for a completed turn.
+    const messages = filteredMessages.filter(
+      message => !isLegacyResumeMessage(message),
+    )
 
-    return { messages: filteredMessages, turnInterruptionState }
+    const turnInterruptionState = detectTurnInterruption(messages)
+
+    return { messages, turnInterruptionState }
   } catch (error) {
     logError(error as Error)
     throw error
   }
+}
+
+/**
+ * The recovery path used to append these two synthetic messages when it loaded
+ * a transcript whose last message was not an assistant reply. They are kept out
+ * of new transcripts since #270; this predicate recognises the ones already on
+ * disk so a resumed session never shows the model a reply it did not give.
+ *
+ * The assistant sentinel is matched on model and text so a real reply with the
+ * same wording is left alone; API error messages are not sentinels either.
+ */
+function isLegacyResumeMessage(message: NormalizedMessage): boolean {
+  if (message.type === 'assistant') {
+    if (message.isApiErrorMessage || message.message.model !== SYNTHETIC_MODEL) {
+      return false
+    }
+    const content = message.message.content
+    return (
+      content.length === 1 &&
+      content[0]?.type === 'text' &&
+      content[0].text === NO_RESPONSE_REQUESTED
+    )
+  }
+  if (message.type === 'user' && message.isMeta) {
+    const content = message.message.content
+    if (typeof content === 'string') {
+      return content === LEGACY_CONTINUATION_TEXT
+    }
+    return (
+      content.length === 1 &&
+      content[0]?.type === 'text' &&
+      content[0].text === LEGACY_CONTINUATION_TEXT
+    )
+  }
+  return false
 }
 
 /**
