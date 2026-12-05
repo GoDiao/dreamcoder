@@ -108,6 +108,26 @@
       "tags": ["utility", "time"],
       "runtime": "uvx",
       "version": "0.6.2"
+    },
+    {
+      "id": "kunavo",
+      "name": "Kunavo",
+      "description": "Generate text, images, videos and music through Kunavo, and inspect available models, task status, balance and usage for your API key.",
+      "transport": "stdio",
+      "command": "kunavo-mcp",
+      "args": [],
+      "env": [
+        {
+          "name": "KUNAVO_API_KEY",
+          "source": "user",
+          "description": "Your Kunavo API key. Generation calls spend prepaid balance; enter the key during installation, never in the catalog."
+        }
+      ],
+      "homepage": "https://github.com/cooldk/kunavo-mcp",
+      "tags": ["ai", "media", "api", "paid"],
+      "runtime": "node",
+      "version": "0.1.0",
+      "notes": "Requires Node.js 20.3 or newer and your own Kunavo API key. Generation uses paid prepaid credit; usage reads are scoped to the calling key."
     }
   ]
 }
