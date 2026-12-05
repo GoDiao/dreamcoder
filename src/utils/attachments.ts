@@ -232,6 +232,18 @@ export const TODO_REMINDER_CONFIG = {
   TURNS_BETWEEN_REMINDERS: 10,
 } as const
 
+export const SILENT_TURN_REMINDER_CONFIG = {
+  /** Complete model responses with no visible text before the nudge. */
+  TURNS_WITHOUT_TEXT: 5,
+} as const
+
+/**
+ * One reminder per silent streak, worded after ZCode's runtime reminder so
+ * third-party models get the same nudge to report progress to the user.
+ */
+export const SILENT_TURN_REMINDER_TEXT =
+  "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan."
+
 export const PLAN_MODE_ATTACHMENT_CONFIG = {
   TURNS_BETWEEN_ATTACHMENTS: 5,
   FULL_REMINDER_EVERY_N_ATTACHMENTS: 5,
@@ -456,6 +468,10 @@ export type Attachment =
       type: 'task_reminder'
       content: Task[]
       itemCount: number
+    }
+  | {
+      type: 'silent_turn_reminder'
+      content: string
     }
   | {
       type: 'nested_memory'
@@ -898,6 +914,9 @@ export async function getAttachments(
         ),
         maybe('verify_plan_reminder', async () =>
           getVerifyPlanReminderAttachment(messages, toolUseContext),
+        ),
+        maybe('silent_turn_reminder', () =>
+          Promise.resolve(getSilentTurnReminderAttachments(messages)),
         ),
       ]
     : []
@@ -3094,6 +3113,91 @@ async function getTodoReminderAttachments(
   }
 
   return []
+}
+
+export function getSilentTurnReminderState(messages: Message[]): {
+  /** Complete responses since the last one that had visible text. */
+  silentTurns: number
+  /** True when this silent streak already got its one reminder. */
+  remindedForStreak: boolean
+} {
+  // One entry per model response (`message.message.id`), in order. A response
+  // is split into several messages when tool results separate its blocks, so
+  // aggregate them before deciding whether the response said anything.
+  const responses: { hasVisibleText: boolean }[] = []
+  const byResponseId = new Map<string, { hasVisibleText: boolean }>()
+  // Number of responses seen when the last silent-turn reminder was appended.
+  let lastReminderAtResponseCount = -1
+
+  for (const message of messages) {
+    if (message.type === 'assistant') {
+      const responseId = message.message.id
+      let response = byResponseId.get(responseId)
+      if (!response) {
+        response = { hasVisibleText: false }
+        byResponseId.set(responseId, response)
+        responses.push(response)
+      }
+      if (
+        !response.hasVisibleText &&
+        Array.isArray(message.message.content) &&
+        message.message.content.some(
+          block => block.type === 'text' && block.text.trim().length > 0,
+        )
+      ) {
+        response.hasVisibleText = true
+      }
+    } else if (
+      message.type === 'attachment' &&
+      message.attachment.type === 'silent_turn_reminder'
+    ) {
+      lastReminderAtResponseCount = responses.length
+    }
+  }
+
+  let lastVisibleIndex = -1
+  for (let i = 0; i < responses.length; i++) {
+    if (responses[i]!.hasVisibleText) {
+      lastVisibleIndex = i
+    }
+  }
+
+  return {
+    silentTurns: responses.length - 1 - lastVisibleIndex,
+    // A reminder belongs to the current streak only when it was appended after
+    // the last response that had visible text.
+    remindedForStreak: lastReminderAtResponseCount > lastVisibleIndex + 1,
+  }
+}
+
+/**
+ * Nudge the model once when it has gone several responses without saying
+ * anything, so a tool-call-only streak does not leave the user staring at
+ * tool cards. Fires once per streak; a visible text reply resets the count.
+ */
+export function getSilentTurnReminderAttachments(
+  messages: Message[] | undefined,
+): Attachment[] {
+  if (!messages || messages.length === 0) {
+    return []
+  }
+
+  const { silentTurns, remindedForStreak } =
+    getSilentTurnReminderState(messages)
+
+  if (
+    remindedForStreak ||
+    silentTurns < SILENT_TURN_REMINDER_CONFIG.TURNS_WITHOUT_TEXT
+  ) {
+    return []
+  }
+
+  return [
+    {
+      type: 'silent_turn_reminder',
+      content: SILENT_TURN_REMINDER_TEXT,
+    },
+  ]
 }
 
 export function getTaskReminderTurnCounts(messages: Message[]): {

@@ -3489,6 +3489,14 @@ Read the team config to discover your teammates' names. Check the task list peri
         }),
       ])
     }
+    case 'silent_turn_reminder': {
+      return wrapMessagesInSystemReminder([
+        createUserMessage({
+          content: attachment.content,
+          isMeta: true,
+        }),
+      ])
+    }
     case 'nested_memory': {
       return wrapMessagesInSystemReminder([
         createUserMessage({
