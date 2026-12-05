@@ -19,6 +19,24 @@ describe('context attached to the first user message', () => {
     expect(text).not.toMatch(/\n {2,}\S/)
   })
 
+  test('instruction files in subdirectories are announced', () => {
+    const nestedFile = {
+      path: '/repo/packages/api/CLAUDE.md',
+      type: 'Project',
+      content: 'Queries go through the query builder.',
+    } as MemoryFileInfo
+
+    const text = getClaudeMds([projectFile, nestedFile])
+    const announcement = text.match(
+      /Instruction files may also sit in subdirectories[^.]*\./,
+    )
+
+    expect(announcement).not.toBeNull()
+    expect(text.indexOf(announcement![0])).toBeLessThan(
+      text.indexOf('Queries go through the query builder.'),
+    )
+  })
+
   test("instruction files yield to the user's own messages", () => {
     const text = getClaudeMds([projectFile])
 
