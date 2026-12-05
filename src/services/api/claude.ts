@@ -1779,6 +1779,7 @@ async function* queryModel(
 
   const maxStreamRequests = getDefaultMaxRetries() + 1;
   let streamRequests = 0;
+  let emptyResponseRetries = 0;
 
   try {
     queryCheckpoint("query_client_creation_start");
@@ -2371,6 +2372,34 @@ async function* queryModel(
               "unknown") as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
           });
           throw new Error("Stream ended without receiving any events");
+        }
+
+        const isEmptyCompletion =
+          stopReason === "end_turn" &&
+          newMessages.every((message) =>
+            message.message.content.every(
+              (block) => block.type === "text" && block.text.trim() === "",
+            ),
+          );
+        if (
+          isEmptyCompletion &&
+          !options.outputFormat &&
+          emptyResponseRetries < 1 &&
+          streamRequests < maxStreamRequests
+        ) {
+          emptyResponseRetries += 1;
+          logEvent("tengu_stream_empty_response", {
+            model:
+              options.model as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+            request_id: (streamRequestId ??
+              "unknown") as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+            attempt: streamRequests,
+          });
+          releaseStreamResources();
+          await sleep(getRetryDelay(streamRequests), signal, {
+            abortError: () => new APIUserAbortError(),
+          });
+          continue streamAttempts;
         }
 
         // Log summary if any stalls occurred during streaming

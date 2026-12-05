@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **A reply with no text and no tool call is retried once.** When the model ends a turn with nothing in it, the agent opens a new stream and asks again instead of leaving you with a turn that stopped on its own; a second empty reply ends the turn as before. Replies that only call a tool or only think are not retried (#279, T-INJ-22). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.

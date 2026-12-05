@@ -42,6 +42,21 @@ function textReply(text: string): string {
     + sse('message_stop', {})
 }
 
+function emptyReply(): string {
+  return messageStart
+    + sse('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 0 } })
+    + sse('message_stop', {})
+}
+
+function toolCallReply(name: string): string {
+  return messageStart
+    + sse('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name, input: {} } })
+    + sse('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } })
+    + sse('content_block_stop', { index: 0 })
+    + sse('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } })
+    + sse('message_stop', {})
+}
+
 function brokenReply(errorType: string): string {
   return messageStart
     + sse('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
@@ -214,5 +229,26 @@ describe('retrying a stream that breaks in the middle', () => {
 
     expect(endpoint.requests()).toBe(3)
     expect(assistants.at(-1)!.isApiErrorMessage).toBe(true)
+  })
+
+  describe('an empty completion', () => {
+    test('retries once and returns the next reply', async () => {
+      const endpoint = serve([emptyReply(), textReply('The full answer.')])
+
+      const { assistants } = await ask()
+
+      expect(endpoint.requests()).toBe(2)
+      expect(assistants).toHaveLength(1)
+      expect(assistants[0]!.message.content).toEqual([{ type: 'text', text: 'The full answer.' }])
+    })
+
+    test('does not retry a completion that only calls a tool', async () => {
+      const endpoint = serve([toolCallReply('Read'), textReply('never sent')])
+
+      const { assistants } = await ask()
+
+      expect(endpoint.requests()).toBe(1)
+      expect(assistants.at(-1)!.message.content.map((block) => block.type)).toEqual(['tool_use'])
+    })
   })
 })
