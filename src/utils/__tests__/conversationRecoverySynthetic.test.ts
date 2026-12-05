@@ -104,4 +104,17 @@ describe('resuming a transcript without auto-continue', () => {
 
     expect(messages.map(textOf)).toContain('No response requested.')
   })
+
+  test('the sentinel after a branch note is not mistaken for the recovery pair', () => {
+    const transcript = [
+      createUserMessage({ content: 'first' }),
+      createAssistantMessage({ content: 'answer' }),
+      createUserMessage({ content: 'This is a side chat about the code above.', isMeta: true }),
+      createAssistantMessage({ content: 'No response requested.' }),
+    ]
+
+    const { messages } = deserializeMessagesWithInterruptDetection(transcript)
+
+    expect(messages.map(textOf).at(-1)).toBe('No response requested.')
+  })
 })

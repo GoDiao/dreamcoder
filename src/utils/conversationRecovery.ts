@@ -223,9 +223,7 @@ export function deserializeMessagesWithInterruptDetection(
     // said nothing, which can hold up the user's next instruction (#279,
     // T-INJ-17). Removing them here also keeps detectTurnInterruption from
     // mistaking the sentinel for a completed turn.
-    const messages = filteredMessages.filter(
-      message => !isLegacyResumeMessage(message),
-    )
+    const messages = withoutLegacyResumeMessages(filteredMessages)
 
     const turnInterruptionState = detectTurnInterruption(messages)
 
@@ -239,36 +237,63 @@ export function deserializeMessagesWithInterruptDetection(
 /**
  * The recovery path used to append these two synthetic messages when it loaded
  * a transcript whose last message was not an assistant reply. They are kept out
- * of new transcripts since #270; this predicate recognises the ones already on
- * disk so a resumed session never shows the model a reply it did not give.
+ * of new transcripts since #270; this removes the ones already on disk so a
+ * resumed session never shows the model a reply it did not give.
  *
- * The assistant sentinel is matched on model and text so a real reply with the
- * same wording is left alone; API error messages are not sentinels either.
+ * The assistant sentinel only counts when it directly follows the continuation
+ * or an unanswered user prompt. Fork and side-chat transcripts end with the
+ * same sentinel after a meta note or a note-carrying tool result; those are
+ * deliberate and stay.
  */
-function isLegacyResumeMessage(message: NormalizedMessage): boolean {
-  if (message.type === 'assistant') {
-    if (message.isApiErrorMessage || message.message.model !== SYNTHETIC_MODEL) {
+function withoutLegacyResumeMessages(
+  messages: NormalizedMessage[],
+): NormalizedMessage[] {
+  return messages.filter((message, index) => {
+    if (isLegacyContinuation(message)) {
       return false
     }
-    const content = message.message.content
-    return (
-      content.length === 1 &&
-      content[0]?.type === 'text' &&
-      content[0].text === NO_RESPONSE_REQUESTED
-    )
-  }
-  if (message.type === 'user' && message.isMeta) {
-    const content = message.message.content
-    if (typeof content === 'string') {
-      return content === LEGACY_CONTINUATION_TEXT
+    if (!isLegacySentinel(message)) {
+      return true
     }
-    return (
-      content.length === 1 &&
-      content[0]?.type === 'text' &&
-      content[0].text === LEGACY_CONTINUATION_TEXT
+    const previous = messages[index - 1]
+    return !(
+      previous !== undefined &&
+      (isLegacyContinuation(previous) ||
+        (previous.type === 'user' &&
+          !previous.isMeta &&
+          !isToolUseResultMessage(previous)))
     )
+  })
+}
+
+function isLegacyContinuation(message: NormalizedMessage): boolean {
+  if (message.type !== 'user' || !message.isMeta) {
+    return false
   }
-  return false
+  const content = message.message.content
+  if (typeof content === 'string') {
+    return content === LEGACY_CONTINUATION_TEXT
+  }
+  return (
+    content.length === 1 &&
+    content[0]?.type === 'text' &&
+    content[0].text === LEGACY_CONTINUATION_TEXT
+  )
+}
+
+function isLegacySentinel(message: NormalizedMessage): boolean {
+  if (message.type !== 'assistant') {
+    return false
+  }
+  if (message.isApiErrorMessage || message.message.model !== SYNTHETIC_MODEL) {
+    return false
+  }
+  const content = message.message.content
+  return (
+    content.length === 1 &&
+    content[0]?.type === 'text' &&
+    content[0].text === NO_RESPONSE_REQUESTED
+  )
 }
 
 /**
