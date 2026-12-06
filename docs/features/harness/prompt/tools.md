@@ -245,8 +245,8 @@
 
 ### T-TOOL-13 EnterWorktree/ExitWorktree 与桌面端自己的 worktree 流程重复，文字里有 hook、tmux、退出时提示等桌面端没有的行为
 
-- 状态：已修复（#270）：描述去掉 hook、tmux 和退出提示，写明桌面端面板仍显示原目录。核实结果：会话中途进入 worktree 后桌面端面板不跟随（CLI 只在 init 时报告 cwd），未修。
-- 状态：已修复：EnterWorktree/ExitWorktree 现在把新目录作为 `workspace_changed` 事件发给服务器，服务器写入会话状态（`workspace_reported`）并把目录持久化到会话元数据，桌面端从 `session_patch` 更新会话目录，文件面板和 diff 在回合结束后按新目录重新加载。测试：`src/server/__tests__/session-pipeline.test.ts`、`desktop/src/stores/chatStore.test.ts`、`src/tools/EnterWorktreeTool/worktreeWorkspaceReport.test.ts`（#283）。
+- 状态：已修复（#270）：描述去掉 hook、tmux 和退出提示，写明桌面端面板仍显示原目录。后续：会话中途进入 worktree 后桌面端面板不跟随（CLI 只在 init 时报告 cwd），见下一条。
+- 状态：已修复（#283）：EnterWorktree/ExitWorktree 现在把新目录作为 `workspace_changed` 事件发给服务器，服务器写入会话状态（`workspace_reported`）并把目录持久化到会话元数据，桌面端从 `session_patch` 更新会话目录，文件面板和 diff 在回合结束后按新目录重新加载。测试：`src/server/__tests__/session-pipeline.test.ts`、`desktop/src/stores/chatStore.test.ts`、`src/tools/EnterWorktreeTool/worktreeWorkspaceReport.test.ts`。
 - 状态：维护者已定（2026-11-18）：保留这两个工具；按桌面端的实际行为改描述，并核实桌面端面板是否跟随 CLI 进入 worktree。
 - 类型：问题
 - 严重程度：中
@@ -389,7 +389,7 @@
 | T-TOOL-10 | Agent `model` 枚举 | 问题 | 中 | 246/请求 |
 | T-TOOL-11 | AskUserQuestion 内部字段与 preview | 问题 | 中 | 1,196/请求 |
 | T-TOOL-12 | Read 默认 2000 行不符 | 问题 | 中 | 1 句；超限多一轮 |
-| T-TOOL-13 | Worktree 工具与桌面流程重复 | 问题 | 中 | 3,974/请求 |
+| T-TOOL-13 | Worktree 工具与桌面流程重复 | 已修复 | 中 | 3,974/请求 |
 | T-TOOL-14 | 规则在多处重复 | 优化 | 低 | ~2.5K/请求 |
 | T-TOOL-15 | SendMessage 结构化消息 | 优化 | 低 | 669/请求 |
 | T-TOOL-16 | Task 工具的残留与弃用说明 | 优化 | 低 | ~1.5K/请求 |
