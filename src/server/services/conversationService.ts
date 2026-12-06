@@ -31,21 +31,14 @@ import { SESSION_LINKS_ENABLED_ENV } from '../../tools/StartSessionTool/constant
 import { ARTIFACT_EDIT_LOCKS_ENV } from '../../utils/artifactEditLock.js'
 import type { SessionReport, UserMessageOrigin } from '../../entrypoints/sdk/coreSchemas.js'
 import { errorMessage } from '../../utils/errors.js'
+import { formatAttachmentMention } from './attachmentMentions.js'
+import type { AttachmentRef } from '../ws/protocol.js'
 
 const MAX_CAPTURED_PROCESS_LINES = 80
 const MAX_CAPTURED_SDK_MESSAGES = 40
 const MAX_CAPTURED_SDK_SUMMARY = 20
 const CONTROL_READY_POLL_MS = 50
 const AUTO_MEMORY_DIRNAME = 'memory'
-
-type AttachmentRef = {
-  type: 'file' | 'image'
-  name?: string
-  path?: string
-  data?: string
-  mimeType?: string
-  isDirectory?: boolean
-}
 
 type SessionProcess = {
   proc: Bun.Subprocess<'pipe', 'pipe', 'pipe'>
@@ -1444,7 +1437,13 @@ export class ConversationService {
     const savedPaths: string[] = []
     for (const attachment of attachments) {
       if (attachment.path) {
-        savedPaths.push(attachment.path)
+        savedPaths.push(
+          formatAttachmentMention({
+            path: attachment.path,
+            lineStart: attachment.lineStart,
+            lineEnd: attachment.lineEnd,
+          }),
+        )
         continue
       }
 
@@ -1457,14 +1456,14 @@ export class ConversationService {
       const fileName = this.sanitizeAttachmentName(attachment.name, attachment.type, ext)
       const outPath = path.join(uploadDir, `${crypto.randomUUID()}-${fileName}`)
       fs.writeFileSync(outPath, payload)
-      savedPaths.push(outPath)
+      savedPaths.push(formatAttachmentMention({ path: outPath }))
     }
 
     if (savedPaths.length === 0) {
       return ''
     }
 
-    return savedPaths.map((filePath) => `@"${filePath}"`).join(' ') + ' '
+    return savedPaths.join(' ') + ' '
   }
 
   private parseAttachmentData(data: string): Buffer | null {

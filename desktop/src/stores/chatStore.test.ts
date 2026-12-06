@@ -865,7 +865,7 @@ describe('chatStore history mapping', () => {
       {
         type: 'user_text',
         content: '改这里',
-        modelContent: '@"/repo/src/App.tsx" Referenced workspace context:\n@"src/App.tsx:L4":\nComment: tighten this\n```tsx\nconst value = 1\n```',
+        modelContent: '@"/repo/src/App.tsx#L4" Referenced workspace context:\n@"src/App.tsx:L4":\nComment: tighten this\n```tsx\nconst value = 1\n```',
         attachments: [{
           type: 'file',
           name: 'App.tsx',
@@ -894,6 +894,41 @@ describe('chatStore history mapping', () => {
         id: expect.any(String),
       },
     )
+  })
+
+  it('writes a selection line range into modelContent, the text a rewind compares', () => {
+    useChatStore.setState({
+      sessions: {
+        [TEST_SESSION_ID]: {
+          messages: [],
+          chatState: 'idle',
+          connectionState: 'connected',
+          streamingText: '',
+          streamingToolInput: '',
+          activeToolUseId: null,
+          activeToolName: null,
+          activeThinkingId: null,
+          pendingPermission: null,
+          tokenUsage: { input_tokens: 0, output_tokens: 0 },
+          statusVerb: '',
+          slashCommands: [],
+          agentTaskNotifications: {},
+        },
+      },
+    })
+
+    useChatStore.getState().sendMessage(
+      TEST_SESSION_ID,
+      '',
+      [{ type: 'file', name: 'App.tsx', path: '/repo/src/App.tsx', lineStart: 10, lineEnd: 12 }],
+      { displayContent: '这些行为什么没节流', displayAttachments: [{ type: 'file', name: 'App.tsx', path: 'src/App.tsx', lineStart: 10, lineEnd: 12 }] },
+    )
+
+    expect(useChatStore.getState().sessions[TEST_SESSION_ID]?.messages).toMatchObject([{
+      type: 'user_text',
+      content: '这些行为什么没节流',
+      modelContent: '@"/repo/src/App.tsx#L10-12" Please analyze the attached files.',
+    }])
   })
 
   it('stores server-materialized attachment prefixes for rewind matching', () => {
