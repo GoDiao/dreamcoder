@@ -79,6 +79,11 @@ function initEvents(cliMsg: any): SessionStateEvent[] {
   return events
 }
 
+function workspaceEvents(cliMsg: any): SessionStateEvent[] {
+  if (typeof cliMsg.cwd !== 'string' || !cliMsg.cwd.trim()) return []
+  return [{ type: 'workspace_reported', workspace: { workDir: cliMsg.cwd, workDirExists: true } }]
+}
+
 function hasTextBlock(content: unknown[]): boolean {
   return content.some((block) => {
     const record = block as { type?: unknown; text?: unknown }
@@ -411,6 +416,10 @@ function translateMessages(
       if (subtype === 'api_retry') {
         const apiRetryMessage = toApiRetryServerMessage(cliMsg)
         return apiRetryMessage ? [apiRetryMessage] : []
+      }
+      if (subtype === 'workspace_changed') {
+        events.push(...workspaceEvents(cliMsg))
+        return []
       }
       if (subtype === 'init') {
         events.push(...initEvents(cliMsg))

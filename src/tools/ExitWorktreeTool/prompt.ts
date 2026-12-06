@@ -24,7 +24,7 @@ If called outside an EnterWorktree session, the tool is a **no-op**: it reports 
 
 ## Behavior
 
-- Restores the session's working directory to where it was before EnterWorktree
+- Restores the session's working directory to where it was before EnterWorktree, and the desktop app's panels follow it back
 - Clears CWD-dependent caches (system prompt sections, memory files, plans directory) so the session state reflects the original directory
 - Once exited, EnterWorktree can be called again to create a fresh worktree
 `

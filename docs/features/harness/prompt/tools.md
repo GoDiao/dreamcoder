@@ -246,6 +246,7 @@
 ### T-TOOL-13 EnterWorktree/ExitWorktree 与桌面端自己的 worktree 流程重复，文字里有 hook、tmux、退出时提示等桌面端没有的行为
 
 - 状态：已修复（#270）：描述去掉 hook、tmux 和退出提示，写明桌面端面板仍显示原目录。核实结果：会话中途进入 worktree 后桌面端面板不跟随（CLI 只在 init 时报告 cwd），未修。
+- 状态：已修复：EnterWorktree/ExitWorktree 现在把新目录作为 `workspace_changed` 事件发给服务器，服务器写入会话状态（`workspace_reported`）并把目录持久化到会话元数据，桌面端从 `session_patch` 更新会话目录，文件面板和 diff 在回合结束后按新目录重新加载。测试：`src/server/__tests__/session-pipeline.test.ts`、`desktop/src/stores/chatStore.test.ts`、`src/tools/EnterWorktreeTool/worktreeWorkspaceReport.test.ts`（#283）。
 - 状态：维护者已定（2026-11-18）：保留这两个工具；按桌面端的实际行为改描述，并核实桌面端面板是否跟随 CLI 进入 worktree。
 - 类型：问题
 - 严重程度：中
@@ -444,7 +445,7 @@
 - 浏览器 MCP 的 schema 是用仓库 zod 按 `io:'input'` 生成的近似值，MCP SDK 实际生成的 JSON 可能有小差异；「桌面端会话基本都带」依赖浏览器宿主在会话启动前已连上，未实测连接时序。
 - KanbanUpdate 的 `oneOf` + `const`、AskUserQuestion/ShowUI/TaskCreate 的 `propertyNames`、ExitPlanMode 的 `additionalProperties: {}`：各 OpenAI 兼容提供方是否接受这些关键字未核实（schema 清理归 P-REQ-13）。
 - T-TOOL-11 中模型自填 `answers` 时，权限组件是否覆盖为用户真实回答，未逐行核实。
-- T-TOOL-13 中 EnterWorktree 切换目录后桌面端文件面板、diff 的表现未实测。
+- T-TOOL-13 中 EnterWorktree 切换目录后桌面端文件面板、diff 的跟随由会话状态与 store 测试覆盖（#283），未在 Electron 里手工点验。
 - T-TOOL-19：ZCode 的同类字段是否也进入 `required` 未核实。
 - T-TOOL-22：各提供方函数名长度上限未核实。
 - 自定义 agent、插件 agent、用户 MCP 会让 Agent 描述和工具数组更长，未计入。

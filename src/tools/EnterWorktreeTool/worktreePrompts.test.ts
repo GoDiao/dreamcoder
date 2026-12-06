@@ -11,8 +11,10 @@ describe('worktree tool text in the desktop app', () => {
     expect(text).not.toContain('prompted to keep or remove')
   })
 
-  test('says the desktop panels keep showing the original directory', () => {
-    expect(getEnterWorktreeToolPrompt()).toContain('panels')
+  test('says the desktop panels follow the session into the worktree and back', () => {
+    expect(getEnterWorktreeToolPrompt()).toContain('panels follow')
+    expect(getExitWorktreeToolPrompt()).toContain('panels follow')
+    expect(`${getEnterWorktreeToolPrompt()}\n${getExitWorktreeToolPrompt()}`).not.toContain('keep showing the original directory')
   })
 
 })
