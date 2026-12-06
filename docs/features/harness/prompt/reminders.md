@@ -94,7 +94,7 @@
 
 ### T-INJ-05 工作区里选几行代码或加行评论发给模型时，服务器把整份文件读进上下文，与引用的几行重复
 
-- 状态：服务器把附件的 `lineStart`/`lineEnd` 写成 `@"path#L10-20"`，CLI 的 @ 引用解析器只读这个范围（#275）。正文里 `@"path:L10-20":` 这种带冒号的位置标记仍会被当成文件名静默跳过，见下面现状第 5 条。
+- 状态：部分修复（#310）：服务器把附件的 `lineStart`/`lineEnd` 写成 `@"path#L10-20"`，CLI 的 @ 引用解析器只读这个范围（#275）；桌面端用同一个格式化函数算出回滚时要匹配的正文。正文里 `@"path:L10-20":` 这种带冒号的位置标记仍会被当成文件名静默跳过，见下面现状第 5 条。
 - 类型：问题
 - 严重程度：中
 - 体量：每个引用的文件一次，最多 25,000 token（超出时带能放下的前一部分），再加 340 字符条款（T-INJ-01）和约 180 字符的包装；文件未变时重复引用不再发送（`already_read_file`，`attachments.ts:3054-3100`）。
@@ -103,8 +103,8 @@
   2. 发送时，桌面端：
      - 把引用格式化进正文：`Referenced workspace context:` + `@"<相对路径>:L10-20":` + 引用代码块（`desktop/src/stores/workspaceChatContextStore.ts:112-173`）；
      - 同时把同一个引用作为 `type: 'file'`、`path: absolutePath` 的附件发出（`desktop/src/components/chat/ChatInput.tsx:621-632`，`695-699`）。
-  3. 服务器只看附件的 `path`，在正文前加 `@"<绝对路径>"`，行号丢掉（`conversationService.ts:1421-1485`）。
-  4. CLI 解析 @ 引用，没有 `#L` 范围就整份读取（`attachments.ts:1878-1940`），渲染成「Called the Read tool ... Result of calling the Read tool: <整份文件>」。
+  3. 服务器把附件的 `lineStart`/`lineEnd` 写进正文前缀：`@"<绝对路径>#L10-20"`（`conversationService.ts:1421-1485`）。
+  4. CLI 解析 @ 引用，带 `#L` 范围只读这几行（`attachments.ts:1878-1940`），渲染成「Called the Read tool ... Result of calling the Read tool: <这几行>」。
   5. 正文里的 `@"src/a.ts:L10-20":` 也被当成 @ 文件解析，文件名带 `:L10-20` 找不到，被静默跳过（`attachments.ts:2741-2785`，`1878-1940`）。
 - 场景：用户在一个 1,800 行的 `chatStore.ts` 里选中第 900~920 行，写「这里为什么不节流」。模型收到整份 1,800 行文件（约 7 万字符）和 21 行引用。用户的意图只是这 21 行。没有前缀缓存的提供方每个后续请求都为这 7 万字符计费。
 - 参考：ZCode 和 Codex 对选区引用的处理未核实。CLI 自己支持 `@file#L10-20` 只读范围（`attachments.ts:2820-2837`，`1888`，`1934-1937`）。

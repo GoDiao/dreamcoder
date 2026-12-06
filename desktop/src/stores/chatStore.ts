@@ -16,6 +16,7 @@ import { notifyDesktop } from '../lib/desktopNotifications'
 import { t } from '../i18n'
 import { deriveSessionTitle, isPlaceholderSessionTitle } from '../lib/sessionTitle'
 import type { ComposerAttachment } from '../lib/composerAttachments'
+import { formatAttachmentMention } from '../../../src/server/services/attachmentMentions'
 import { isEffortLevel, type PermissionMode } from '../types/settings'
 import type { RuntimeSelection } from '../types/runtime'
 import type {
@@ -1830,12 +1831,20 @@ function mergeBackgroundAgentTaskRecords(
 }
 
 function buildModelContent(content: string, attachments?: AttachmentRef[]): string {
-  const paths = attachments
-    ?.map((attachment) => attachment.path)
-    .filter((path): path is string => typeof path === 'string' && path.length > 0) ?? []
+  const mentions = attachments
+    ?.filter((attachment): attachment is AttachmentRef & { path: string } =>
+      typeof attachment.path === 'string' && attachment.path.length > 0,
+    )
+    .map((attachment) =>
+      formatAttachmentMention({
+        path: attachment.path,
+        lineStart: attachment.lineStart,
+        lineEnd: attachment.lineEnd,
+      }),
+    ) ?? []
   const trimmed = content.trim()
-  if (paths.length === 0) return trimmed
-  const prefix = paths.map((path) => `@"${path}"`).join(' ')
+  if (mentions.length === 0) return trimmed
+  const prefix = mentions.join(' ')
   return `${prefix} ${trimmed || 'Please analyze the attached files.'}`.trim()
 }
 

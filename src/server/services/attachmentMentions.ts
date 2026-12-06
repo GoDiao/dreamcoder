@@ -1,7 +1,7 @@
-export type AttachmentLocation = {
+import type { AttachmentRef } from '../ws/protocol.js'
+
+export type AttachmentLocation = Pick<AttachmentRef, 'lineStart' | 'lineEnd'> & {
   path: string
-  lineStart?: number
-  lineEnd?: number
 }
 
 export function formatAttachmentMention(attachment: AttachmentLocation): string {

@@ -3330,3 +3330,100 @@ describe('WebSocket Chat Integration', () => {
     }
   }, 20_000)
 })
+
+describe('ConversationService attachment mentions', () => {
+  function sessionWithOutbound(generation = 1) {
+    const pendingOutbound: string[] = []
+    return {
+      pendingOutbound,
+      session: {
+        proc: {} as never,
+        generation,
+        outputCallbacks: [],
+        workDir: process.cwd(),
+        launchPermissionMode: 'default',
+        sdkToken: 'test-token',
+        sdkSocket: null,
+        pendingOutbound,
+        startupPending: false,
+        startupExitCode: null,
+        stdoutLines: [],
+        stderrLines: [],
+        outputDrain: Promise.resolve(),
+        sdkMessages: [],
+        initMessage: null,
+      },
+    }
+  }
+
+  function sentUserText(pendingOutbound: string[]): string {
+    const payloads = pendingOutbound.map((line) => JSON.parse(line) as {
+      type?: string
+      message?: { role?: string; content?: Array<{ type?: string; text?: string }> }
+    })
+    const last = payloads[payloads.length - 1]
+    expect(last?.type).toBe('user')
+    return last?.message?.content?.[0]?.text ?? ''
+  }
+
+  it('sends a quoted selection to the CLI with its line range', () => {
+    const svc = new ConversationService()
+    const sid = crypto.randomUUID()
+    const { pendingOutbound, session } = sessionWithOutbound()
+    ;(svc as any).sessions.set(sid, session)
+
+    svc.sendMessage(sid, '这些行为什么没节流', [
+      { type: 'file', name: 'App.tsx', path: '/repo/src/App.tsx', lineStart: 10, lineEnd: 12 },
+    ])
+
+    expect(sentUserText(pendingOutbound)).toBe('@"/repo/src/App.tsx#L10-12" 这些行为什么没节流')
+  })
+
+  it('sends a single selected line as one line number', () => {
+    const svc = new ConversationService()
+    const sid = crypto.randomUUID()
+    const { pendingOutbound, session } = sessionWithOutbound()
+    ;(svc as any).sessions.set(sid, session)
+
+    svc.sendMessage(sid, '', [
+      { type: 'file', name: 'App.tsx', path: '/repo/src/App.tsx', lineStart: 4, lineEnd: 4 },
+    ])
+
+    expect(sentUserText(pendingOutbound)).toBe(
+      '@"/repo/src/App.tsx#L4" Please analyze the attached files.',
+    )
+  })
+
+  it('leaves an attachment without a range as it was', () => {
+    const svc = new ConversationService()
+    const sid = crypto.randomUUID()
+    const { pendingOutbound, session } = sessionWithOutbound()
+    ;(svc as any).sessions.set(sid, session)
+
+    svc.sendMessage(sid, '看一下这个文件', [
+      { type: 'file', name: 'conditions.py', path: '/repo/backend/conditions.py' },
+    ])
+
+    expect(sentUserText(pendingOutbound)).toBe('@"/repo/backend/conditions.py" 看一下这个文件')
+  })
+
+  it('keeps the prefix of a file uploaded as base64 data', () => {
+    const svc = new ConversationService()
+    const sid = crypto.randomUUID()
+    const { pendingOutbound, session } = sessionWithOutbound()
+    ;(svc as any).sessions.set(sid, session)
+
+    svc.sendMessage(sid, '看一下这个截图', [
+      {
+        type: 'image',
+        name: 'shot.png',
+        mimeType: 'image/png',
+        data: `data:image/png;base64,${Buffer.from('not really a png').toString('base64')}`,
+      },
+    ])
+
+    expect(sentUserText(pendingOutbound)).toMatch(
+      /^@"[^"]*uploads[^"]*shot\.png" 看一下这个截图$/,
+    )
+  })
+})
