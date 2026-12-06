@@ -24,7 +24,7 @@
 
 ### T-INJ-01 每次读文件都附 340 字符的 Anthropic 恶意软件条款，发给所有非 `claude-opus-4-7` 模型，@ 引用和压缩恢复的文件也带
 
-- 状态：已删除（#279）：Read 的文本结果、@ 引用和压缩恢复的文件都不再附这段条款，`CYBER_RISK_MITIGATION_REMINDER` 和按模型豁免的 `shouldIncludeFileReadMitigation` 一并删掉。
+- 状态：已修复（#311）：维护者 2026-11-18 决定对所有模型删除，包括 Claude。Read 的文本结果、@ 引用和压缩恢复的文件都不再附这段条款，`CYBER_RISK_MITIGATION_REMINDER` 和按模型豁免的 `shouldIncludeFileReadMitigation` 一并删掉。
 - 类型：问题
 - 严重程度：高
 - 体量：每次出现 340 字符。出现在每个有内容的 Read 文本结果、每个 @ 引用的文本文件（桌面端附件和代码引用都走这条路，见 T-INJ-05）、压缩后恢复的每个文件（最多 5 个）。进入历史后随每个后续请求重发。
