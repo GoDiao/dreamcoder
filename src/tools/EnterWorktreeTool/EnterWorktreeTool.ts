@@ -11,6 +11,7 @@ import { lazySchema } from '../../utils/lazySchema.js'
 import { getPlanSlug, getPlansDirectory } from '../../utils/plans.js'
 import { setCwd } from '../../utils/Shell.js'
 import { saveWorktreeState } from '../../utils/sessionStorage.js'
+import { emitWorkspaceChanged } from '../../utils/sdkEventQueue.js'
 import {
   createWorktreeForSession,
   getCurrentWorktreeSession,
@@ -95,6 +96,7 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
     setCwd(worktreeSession.worktreePath)
     setOriginalCwd(getCwd())
     saveWorktreeState(worktreeSession)
+    emitWorkspaceChanged(worktreeSession.worktreePath)
     // Clear cached system prompt sections so env_info_simple recomputes with worktree context
     clearSystemPromptSections()
     // Clear memoized caches that depend on CWD

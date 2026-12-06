@@ -20,7 +20,7 @@ export function getEnterWorktreeToolPrompt(): string {
 
 - Creates a new git worktree inside \`.claude/worktrees/\` with a new branch based on HEAD
 - Switches the session's working directory to the new worktree
-- The desktop app's file and diff panels keep showing the original directory, so tell the user the worktree path and branch
+- The desktop app's file and diff panels follow the session into the worktree
 - The worktree stays on disk until you call ExitWorktree (keep or remove); ending the session does not remove it
 
 ## Parameters

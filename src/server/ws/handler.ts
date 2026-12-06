@@ -302,8 +302,8 @@ function handleProcessEvent(event: ProcessLifecycleEvent): void {
 }
 
 export function handleRawCliMessage(sessionId: string, cliMsg: any): void {
-  if (cliMsg.type === 'system' && cliMsg.subtype === 'init') {
-    recordInitMetadata(sessionId, cliMsg)
+  if (cliMsg.type === 'system' && (cliMsg.subtype === 'init' || cliMsg.subtype === 'workspace_changed')) {
+    recordWorkspaceMetadata(sessionId, cliMsg)
     return
   }
   if (cliMsg.type === 'system' && cliMsg.subtype === 'artifact_written' && typeof cliMsg.path === 'string') {
@@ -341,7 +341,7 @@ export function handleRawCliMessage(sessionId: string, cliMsg: any): void {
   }
 }
 
-function recordInitMetadata(sessionId: string, cliMsg: any): void {
+function recordWorkspaceMetadata(sessionId: string, cliMsg: any): void {
   if (typeof cliMsg.cwd !== 'string' || !cliMsg.cwd.trim()) return
   conversationService.updateSessionWorkDir(sessionId, cliMsg.cwd)
   void sessionService.appendSessionMetadata(sessionId, { workDir: cliMsg.cwd }).catch(() => {})
