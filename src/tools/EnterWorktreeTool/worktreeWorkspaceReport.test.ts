@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getIsInteractive, setIsInteractive } from '../../bootstrap/state.js'
+import { getCwdState, getIsInteractive, getOriginalCwd, setCwdState, setIsInteractive, setOriginalCwd } from '../../bootstrap/state.js'
 import { drainSdkEvents } from '../../utils/sdkEventQueue.js'
 import type { WorktreeSession } from '../../utils/worktree.js'
 
@@ -29,10 +29,6 @@ mock.module('../../utils/worktree.js', () => ({
   killTmuxSession: async () => {},
 }))
 
-mock.module('../../utils/git.js', () => ({
-  findCanonicalGitRoot: () => null,
-}))
-
 mock.module('../../utils/sessionStorage.js', () => ({
   saveWorktreeState: () => {},
 }))
@@ -43,6 +39,9 @@ import { ExitWorktreeTool } from '../ExitWorktreeTool/ExitWorktreeTool.js'
 let originalDir: string
 let worktreeDir: string
 let wasInteractive: boolean
+let savedProcessCwd: string
+let savedCwdState: string
+let savedOriginalCwd: string
 
 function reportedDirectories(): string[] {
   return drainSdkEvents()
@@ -52,6 +51,9 @@ function reportedDirectories(): string[] {
 
 beforeEach(() => {
   wasInteractive = getIsInteractive()
+  savedProcessCwd = process.cwd()
+  savedCwdState = getCwdState()
+  savedOriginalCwd = getOriginalCwd()
   setIsInteractive(false)
   drainSdkEvents()
   state.current = null
@@ -63,7 +65,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  process.chdir(tmpdir())
+  process.chdir(savedProcessCwd)
+  setCwdState(savedCwdState)
+  setOriginalCwd(savedOriginalCwd)
   rmSync(originalDir, { recursive: true, force: true })
   rmSync(worktreeDir, { recursive: true, force: true })
   drainSdkEvents()
