@@ -1,6 +1,10 @@
 import type { QuerySource } from '../../constants/querySource.js'
 import { clearSystemPromptSections } from '../../constants/systemPromptSections.js'
-import { getUserContext } from '../../context.js'
+import {
+  getGitStatus,
+  getSystemContext,
+  getUserContext,
+} from '../../context.js'
 import { clearSpeculativeChecks } from '../../tools/BashTool/bashPermissions.js'
 import { clearClassifierApprovals } from '../../utils/classifierApprovals.js'
 import { resetGetMemoryFilesCache } from '../../utils/claudemd.js'
@@ -46,6 +50,15 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
     // clear so all compaction paths behave consistently.
     getUserContext.cache.clear?.()
     resetGetMemoryFilesCache('compact')
+
+    // Same nested-memoization trap as getUserContext above: getSystemContext
+    // is a memoized outer layer wrapping the memoized getGitStatus(), so both
+    // have to go. Otherwise the post-compaction prompt keeps the git snapshot
+    // taken at the start of the conversation while the date, instruction files
+    // and the other system sections are recomputed — the model is then told
+    // about file changes that no longer match the workspace.
+    getSystemContext.cache.clear?.()
+    getGitStatus.cache.clear?.()
   }
   clearSystemPromptSections()
   clearClassifierApprovals()
