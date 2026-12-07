@@ -389,7 +389,7 @@
 | T-TOOL-10 | Agent `model` 枚举 | 问题 | 中 | 246/请求 |
 | T-TOOL-11 | AskUserQuestion 内部字段与 preview | 问题 | 中 | 1,196/请求 |
 | T-TOOL-12 | Read 默认 2000 行不符 | 问题 | 中 | 1 句；超限多一轮 |
-| T-TOOL-13 | Worktree 工具与桌面流程重复 | 已修复 | 中 | 3,974/请求 |
+| T-TOOL-13 | Worktree 工具与桌面流程重复 | 问题 | 中 | 3,974/请求 |
 | T-TOOL-14 | 规则在多处重复 | 优化 | 低 | ~2.5K/请求 |
 | T-TOOL-15 | SendMessage 结构化消息 | 优化 | 低 | 669/请求 |
 | T-TOOL-16 | Task 工具的残留与弃用说明 | 优化 | 低 | ~1.5K/请求 |
