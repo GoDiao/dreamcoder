@@ -33,7 +33,9 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
-- **Two reminders no longer ask the model to keep themselves from you.** The task reminder and the date-change notice dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#279). Thanks @iruzen-dono.
+- **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.
+- **Reading a file no longer appends a 340-character malware notice.** It was added to every file read, every @ mention and every file restored after compaction, for every model except `claude-opus-4-7`, and every later request carried it again (#311). Thanks @iruzen-dono.
+- **A reply through a provider in Anthropic format is no longer shown as complete when its stream closes early.** When the connection ends before the provider marks the reply finished, the agent removes the half reply and asks again, as it already did through the local proxy (#309). Thanks @iruzen-dono.
 - Organization-managed instruction files are labeled as such instead of as the user's private global instructions (#308). Thanks @Wenyan0315.
 - Task reminders now count complete model responses instead of individual streamed content blocks, so they no longer appear after only a few requests (#302). Thanks @Wenyan0315.
 - The main session now tells the agent when its memory index is empty or has not been created yet (#296). Thanks @Benson-BS.
