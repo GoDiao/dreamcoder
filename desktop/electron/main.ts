@@ -56,6 +56,7 @@ import {
   type SelectionMenuLabels,
 } from './browser'
 import { createBrowserHost, type BrowserHostHandle, type MarkRequest } from './browserHost'
+import { installEditableContextMenu } from './editContextMenu'
 import { isAllowedFrameNavigation } from './frameNavigation'
 import { writeSessionExport } from './sessionExport'
 import { devSidecarPaths, startSidecar, type SidecarPaths, type SidecarRuntime } from './sidecar'
@@ -615,6 +616,9 @@ function createWindow(startUrl: string) {
     notify: emit,
     popupMenu: (items) => Menu.buildFromTemplate(items).popup({ window: win }),
     menuLabels: () => browserMenuLabels,
+  })
+  installEditableContextMenu(win.webContents, (items) => {
+    Menu.buildFromTemplate(items).popup({ window: win })
   })
   const restoreMaximized = restoreWindowBounds(win)
   const startOrigin = new URL(startUrl).origin
