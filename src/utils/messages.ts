@@ -3065,27 +3065,7 @@ export function handleMessageFromStream(
   }
 }
 
-/**
- * True when `content` is already exactly one `<system-reminder>` block.
- * A reminder that arrives wrapped (background-task notices, briefs, memory
- * staleness notes) must not get a second wrapper: nested reminders are noise
- * the model has to unwrap before it can read the notice.
- */
-function isSingleSystemReminder(content: string): boolean {
-  const trimmed = content.trim()
-  const open = '<system-reminder>'
-  const close = '</system-reminder>'
-  if (!trimmed.startsWith(open) || !trimmed.endsWith(close)) {
-    return false
-  }
-  // Only one top-level block: no closing tag before the final one.
-  return trimmed.indexOf(close) === trimmed.length - close.length
-}
-
 export function wrapInSystemReminder(content: string): string {
-  if (isSingleSystemReminder(content)) {
-    return content
-  }
   return `<system-reminder>\n${content}\n</system-reminder>`
 }
 
@@ -3477,7 +3457,7 @@ Read the team config to discover your teammates' names. Check the task list peri
         .map((todo, index) => `${index + 1}. [${todo.status}] ${todo.content}`)
         .join('\n')
 
-      let message = `The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable. Make sure that you NEVER mention this reminder to the user\n`
+      let message = `The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.\n`
       if (todoItems.length > 0) {
         message += `\n\nHere are the existing contents of your todo list:\n\n[${todoItems}]`
       }
@@ -3497,7 +3477,7 @@ Read the team config to discover your teammates' names. Check the task list peri
         .map(task => `#${task.id}. [${task.status}] ${task.subject}`)
         .join('\n')
 
-      let message = `The task tools haven't been used recently. If you're working on tasks that would benefit from tracking progress, consider using ${TASK_CREATE_TOOL_NAME} to add new tasks and ${TASK_UPDATE_TOOL_NAME} to update task status (set to in_progress when starting, completed when done). Also consider cleaning up the task list if it has become stale. Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable. Make sure that you NEVER mention this reminder to the user\n`
+      let message = `The task tools haven't been used recently. If you're working on tasks that would benefit from tracking progress, consider using ${TASK_CREATE_TOOL_NAME} to add new tasks and ${TASK_UPDATE_TOOL_NAME} to update task status (set to in_progress when starting, completed when done). Also consider cleaning up the task list if it has become stale. Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable.\n`
       if (taskItems.length > 0) {
         message += `\n\nHere are the existing tasks:\n\n${taskItems}`
       }
@@ -3960,7 +3940,7 @@ You have exited auto mode. The user may now want to interact more directly. You 
     case 'date_change': {
       return wrapMessagesInSystemReminder([
         createUserMessage({
-          content: `The date has changed. Today's date is now ${attachment.newDate}. DO NOT mention this to the user explicitly because they are already aware.`,
+          content: `The date has changed. Today's date is now ${attachment.newDate}.`,
           isMeta: true,
         }),
       ])
