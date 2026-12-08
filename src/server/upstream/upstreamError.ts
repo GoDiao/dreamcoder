@@ -1,4 +1,4 @@
-import { classifyProviderError, toPromptTooLongMessage } from '../../utils/providerErrors.js'
+import { classifyProviderError, STREAM_CLOSED_EARLY_MESSAGE, toPromptTooLongMessage } from '../../utils/providerErrors.js'
 import { parseSseJson } from '../proxy/streaming/sse.js'
 
 export type AnthropicErrorType =
@@ -45,7 +45,7 @@ export function apiError(message: string): AnthropicError {
 }
 
 export function streamClosedEarlyError(): AnthropicError {
-  return apiError('The provider closed the stream before the reply finished.')
+  return apiError(STREAM_CLOSED_EARLY_MESSAGE)
 }
 
 export function contentFilterError(detail: string): AnthropicError {
