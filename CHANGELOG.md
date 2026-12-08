@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **The agent is no longer told that old tool results will be cleared when nothing clears them.** `summarize_tool_results`, which also pushed the model to restate tool output it had just read and fought the brevity rules, now ships under the same condition as the result-clearing section it describes: builds whose cached microcompact actually clears old results. External builds no longer send it (#278, T-SYS-08). Thanks @iruzen-dono.
 - **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.
 - **Reading a file no longer appends a 340-character malware notice.** It was added to every file read, every @ mention and every file restored after compaction, for every model except `claude-opus-4-7`, and every later request carried it again (#311). Thanks @iruzen-dono.
 - **A reply through a provider in Anthropic format is no longer shown as complete when its stream closes early.** When the connection ends before the provider marks the reply finished, the agent removes the half reply and asks again, as it already did through the local proxy (#309). Thanks @iruzen-dono.

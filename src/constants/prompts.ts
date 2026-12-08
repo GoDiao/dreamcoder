@@ -365,7 +365,7 @@ export async function getSystemPrompt(
     systemPromptSection('scratchpad', () => getScratchpadInstructions()),
     systemPromptSection(
       'summarize_tool_results',
-      () => SUMMARIZE_TOOL_RESULTS_SECTION,
+      () => getSummarizeToolResultsSection(isCachedMicrocompactEnabled()),
     ),
     ...(feature('TOKEN_BUDGET')
       ? [
@@ -611,6 +611,17 @@ The scratchpad directory is session-specific, isolated from the user's project, 
 }
 
 const SUMMARIZE_TOOL_RESULTS_SECTION = `When working with tool results, write down any important information you might need later in your response, as the original tool result may be cleared later.`
+
+function isCachedMicrocompactEnabled(): boolean {
+  if (feature('CACHED_MICROCOMPACT')) return true
+  return false
+}
+
+export function getSummarizeToolResultsSection(
+  cachedMicrocompactEnabled: boolean,
+): string | null {
+  return cachedMicrocompactEnabled ? SUMMARIZE_TOOL_RESULTS_SECTION : null
+}
 
 function getBriefSection(): string | null {
   if (!(feature('KAIROS') || feature('KAIROS_BRIEF'))) return null
