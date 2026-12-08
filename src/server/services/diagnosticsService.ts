@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import type { Dirent } from 'node:fs'
+import { writeSync, type Dirent } from 'node:fs'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 
 export type DiagnosticSeverity = 'debug' | 'info' | 'warn' | 'error'
@@ -136,7 +136,7 @@ export class DiagnosticsService {
       void this.recordEvent({
         type: 'server_uncaught_exception',
         severity: 'error',
-        summary: error.message || 'Uncaught exception',
+        summary: (typeof error.message === 'string' ? error.message.trim() : '') || 'Uncaught exception',
         details: { error },
       }).finally(() => process.exit(1))
     })
@@ -323,15 +323,28 @@ export class DiagnosticsService {
     }
   }
 
-  private writeProcessFailureToStderr(label: string, reason: unknown): void {
-    if (reason instanceof Error && reason.stack) {
-      process.stderr.write(`[Server] ${label}:\n${reason.stack}\n`)
-      return
+  formatProcessFailure(label: string, reason: unknown): string {
+    if (reason instanceof Error) {
+      const message = typeof reason.message === 'string' ? reason.message.trim() : ''
+      const header = message ? `${reason.name}: ${message}` : reason.name
+      if (reason.stack) {
+        if (!message || reason.stack.includes(message)) {
+          return `[Server] ${label}:\n${reason.stack}\n`
+        }
+        return `[Server] ${label}: ${header}\n${reason.stack}\n`
+      }
+      return `[Server] ${label}: ${header}\n`
     }
-    const summary = reason instanceof Error
-      ? `${reason.name}: ${reason.message}`
-      : this.formatUnknownReason(reason)
-    process.stderr.write(`[Server] ${label}: ${summary}\n`)
+    return `[Server] ${label}: ${this.formatUnknownReason(reason)}\n`
+  }
+
+  private writeProcessFailureToStderr(label: string, reason: unknown): void {
+    const output = this.formatProcessFailure(label, reason)
+    try {
+      writeSync(process.stderr.fd, output)
+    } catch {
+      process.stderr.write(output)
+    }
   }
 
   private formatRuntimeLogEntry(event: DiagnosticEvent): string {
