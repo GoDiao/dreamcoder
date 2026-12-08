@@ -1,5 +1,8 @@
 export type ProviderErrorKind = 'context_overflow' | 'quota' | 'auth' | 'rate_limit'
 
+export const STREAM_CLOSED_EARLY_MESSAGE =
+  'The provider closed the stream before the reply finished.'
+
 const OVERFLOW_CODES = new Set([
   'context_length_exceeded',
   'context_window_exceeded',
