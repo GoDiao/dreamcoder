@@ -62,7 +62,7 @@
 
 ### P-RES-04 上游在结束标记之前正常关闭连接，被当成正常结束，回答被截断且不重试
 
-- 状态：已在 #263 修复：chat 流既没有 `finish_reason` 也没有 `[DONE]` 就结束时、Responses 流没有 `response.completed`/`incomplete`/`failed` 就结束时，代理发 SSE `error`（「The provider closed the stream before the reply finished.」）。只有 `[DONE]` 没有 `finish_reason` 仍按正常结束。CLI 收到后撤回部分回复并重新建立流，见 P-RES-06。直连路径（anthropic 格式）上，已有块完成、但没有 message_delta 就正常关闭的流仍按正常结束处理，列为后续。
+- 状态：已在 #263 修复：chat 流既没有 `finish_reason` 也没有 `[DONE]` 就结束时、Responses 流没有 `response.completed`/`incomplete`/`failed` 就结束时，代理发 SSE `error`（「The provider closed the stream before the reply finished.」）。只有 `[DONE]` 没有 `finish_reason` 仍按正常结束。CLI 收到后撤回部分回复并重新建立流，见 P-RES-06。直连路径（anthropic 格式）在 #269 修复：流结束时没有收到 stop_reason，不论是否有块完成，都抛出可重试错误，同样撤回部分回复并重新建立流。
 - 类型：问题
 - 严重程度：中
 - 现状：
