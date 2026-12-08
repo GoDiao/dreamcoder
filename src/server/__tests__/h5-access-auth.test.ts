@@ -59,7 +59,14 @@ function resolvePrivateLanBaseUrl(port: number): string | null {
   return null
 }
 
-async function startRemoteServer(options: { authRequired?: boolean } = {}): Promise<void> {
+async function startRemoteServer(options: {
+  authRequired?: boolean
+  desktopAuth?: boolean
+  desktopToken?: string | null
+  proxyToken?: string | null
+  trustedDesktopOrigins?: ReadonlySet<string>
+  stdinStream?: ReadableStream<Uint8Array> | null
+} = {}): Promise<void> {
   if (options.authRequired) {
     process.env.SERVER_AUTH_REQUIRED = '1'
   } else {
@@ -67,7 +74,13 @@ async function startRemoteServer(options: { authRequired?: boolean } = {}): Prom
   }
 
   const port = randomPort()
-  server = startServer(port, '0.0.0.0')
+  server = startServer(port, '0.0.0.0', {
+    ...(options.desktopAuth !== undefined ? { desktopAuth: options.desktopAuth } : {}),
+    ...(options.desktopToken !== undefined ? { desktopToken: options.desktopToken } : {}),
+    ...(options.proxyToken !== undefined ? { proxyToken: options.proxyToken } : {}),
+    ...(options.trustedDesktopOrigins ? { trustedDesktopOrigins: options.trustedDesktopOrigins } : {}),
+    ...(options.stdinStream !== undefined ? { stdinStream: options.stdinStream } : {}),
+  })
   baseUrl = `http://127.0.0.1:${port}`
   wsBaseUrl = `ws://127.0.0.1:${port}`
   lanBaseUrl = resolvePrivateLanBaseUrl(port) ?? ''
@@ -75,7 +88,14 @@ async function startRemoteServer(options: { authRequired?: boolean } = {}): Prom
   await waitForServer(`${baseUrl}/health`)
 }
 
-async function restartRemoteServer(options: { authRequired?: boolean } = {}): Promise<void> {
+async function restartRemoteServer(options: {
+  authRequired?: boolean
+  desktopAuth?: boolean
+  desktopToken?: string | null
+  proxyToken?: string | null
+  trustedDesktopOrigins?: ReadonlySet<string>
+  stdinStream?: ReadableStream<Uint8Array> | null
+} = {}): Promise<void> {
   server?.stop(true)
   server = undefined
   await startRemoteServer(options)
@@ -199,6 +219,7 @@ afterEach(async () => {
   server?.stop(true)
   server = undefined
   ProviderService.setServerPort(originalServerPort)
+  ProviderService.setProxyToken(null)
 
   if (originalConfigDir === undefined) delete process.env.DREAMCODER_CONFIG_DIR
   else process.env.DREAMCODER_CONFIG_DIR = originalConfigDir
@@ -252,18 +273,15 @@ describe('remote H5 auth and CORS integration', () => {
     })
   })
 
-  test('allows localhost WebUI origin without H5 token for browser development', async () => {
-    const response = await fetch(`${baseUrl}/api/status`, {
-      headers: {
-        Origin: 'http://127.0.0.1:5179',
-      },
-    })
+  test('blocks arbitrary localhost browser origins without H5 token', async () => {
+    for (const origin of ['http://127.0.0.1:5179', 'http://localhost:8080', 'dreamcoder-project://localhost']) {
+      const response = await fetch(`${baseUrl}/api/status`, {
+        headers: { Origin: origin },
+      })
 
-    expect(response.status).toBe(200)
-    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('http://127.0.0.1:5179')
-    await expect(response.json()).resolves.toMatchObject({
-      status: 'ok',
-    })
+      expect(response.status).toBe(403)
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull()
+    }
   })
 
   test('allows the desktop app origin to control the local sidecar without H5 token', async () => {
@@ -835,5 +853,144 @@ describe('remote H5 auth and CORS integration', () => {
     expect(wrongTokenResponse.status).toBe(401)
 
     await expectWebSocketOpen(`${wsBaseUrl}/ws/h5-auth-test?token=${token}`)
+  })
+
+  test('enforces per-launch desktop token against untrusted local processes and local pages', async () => {
+    const desktopToken = 'e'.repeat(64)
+    await restartRemoteServer({ desktopAuth: true, desktopToken })
+
+    const shellStatus = await fetch(`${baseUrl}/api/status`)
+    expect(shellStatus.status).toBe(403)
+
+    const shellEnableH5 = await fetch(`${baseUrl}/api/h5-access/enable`, { method: 'POST' })
+    expect(shellEnableH5.status).toBe(403)
+
+    const spoofedOriginNoToken = await fetch(`${baseUrl}/api/status`, {
+      headers: { Origin: 'dreamcoder://localhost' },
+    })
+    expect(spoofedOriginNoToken.status).toBe(403)
+
+    const shellWs = await fetch(`${baseUrl}/ws/h5-auth-test`, {
+      headers: makeUpgradeHeaders(),
+    })
+    expect(shellWs.status).toBe(403)
+
+    const shellTerminal = await fetch(`${baseUrl}/terminal`, {
+      headers: makeUpgradeHeaders(),
+    })
+    expect(shellTerminal.status).toBe(403)
+
+    const localPageWithToken = await fetch(`${baseUrl}/api/status`, {
+      headers: {
+        Origin: 'http://localhost:8080',
+        Authorization: `Bearer ${desktopToken}`,
+      },
+    })
+    expect(localPageWithToken.status).toBe(403)
+
+    const desktopPreflight = await fetch(`${baseUrl}/api/h5-access/enable`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'dreamcoder://localhost',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization, content-type',
+      },
+    })
+    expect(desktopPreflight.status).toBe(204)
+    expect(desktopPreflight.headers.get('Access-Control-Allow-Origin')).toBe('dreamcoder://localhost')
+
+    const desktopStatus = await fetch(`${baseUrl}/api/status`, {
+      headers: {
+        Origin: 'dreamcoder://localhost',
+        Authorization: `Bearer ${desktopToken}`,
+      },
+    })
+    expect(desktopStatus.status).toBe(200)
+
+    const desktopEnableH5 = await fetch(`${baseUrl}/api/h5-access/enable`, {
+      method: 'POST',
+      headers: {
+        Origin: 'dreamcoder://localhost',
+        Authorization: `Bearer ${desktopToken}`,
+      },
+    })
+    expect(desktopEnableH5.status).toBe(200)
+
+    await expectWebSocketOpen(`${wsBaseUrl}/ws/h5-auth-test?token=${desktopToken}`)
+    await expectWebSocketUpgradeThenClose(`${wsBaseUrl}/sdk/h5-auth-test`)
+
+    const unauthCliProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'test', messages: [] }),
+    })
+    expect(unauthCliProxy.status).toBe(401)
+
+    const wrongKeyCliProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': '0'.repeat(64),
+      },
+      body: JSON.stringify({ model: 'test', messages: [] }),
+    })
+    expect(wrongKeyCliProxy.status).toBe(401)
+
+    const validProxyToken = ProviderService.getProxyToken()
+    expect(validProxyToken).toMatch(/^[0-9a-f]{64}$/)
+    const authedCliProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': validProxyToken!,
+      },
+      body: JSON.stringify({ model: 'test', messages: [] }),
+    })
+    expect(authedCliProxy.status).toBe(400)
+  })
+
+  test('blocks unauthenticated local proxy calls while H5 access is disabled under desktop auth', async () => {
+    const desktopToken = 'e'.repeat(64)
+    await restartRemoteServer({ desktopAuth: true, desktopToken })
+
+    const unauthProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'test', messages: [] }),
+    })
+    expect(unauthProxy.status).toBe(403)
+
+    const healthCrossOrigin = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: 'https://evil.example' },
+    })
+    expect(healthCrossOrigin.status).toBe(403)
+    expect(healthCrossOrigin.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  test('waits for stdin launch tokens before serving the first desktop-authenticated request', async () => {
+    const browserHostToken = '1'.repeat(64)
+    const desktopToken = '2'.repeat(64)
+    const encoder = new TextEncoder()
+    const delayedStdin = new ReadableStream<Uint8Array>({
+      start(controller) {
+        setTimeout(() => {
+          controller.enqueue(encoder.encode(`${browserHostToken} ${desktopToken}\n`))
+          controller.close()
+        }, 40)
+      },
+    })
+
+    server?.stop(true)
+    const port = randomPort()
+    server = startServer(port, '127.0.0.1', { desktopAuth: true, stdinStream: delayedStdin })
+    baseUrl = `http://127.0.0.1:${port}`
+
+    const response = await fetch(`${baseUrl}/api/status`, {
+      headers: {
+        Origin: 'dreamcoder://localhost',
+        Authorization: `Bearer ${desktopToken}`,
+      },
+    })
+    expect(response.status).toBe(200)
   })
 })

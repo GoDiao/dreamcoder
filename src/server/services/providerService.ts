@@ -81,6 +81,7 @@ function discoveryWarning(provider: SavedProvider, error: string): ProviderSaveR
 
 export class ProviderService {
   private static serverPort = 3456
+  private static proxyToken: string | null = null
   private managedSettingsService = new ManagedSettingsService()
 
   static setServerPort(port: number): void {
@@ -89,6 +90,14 @@ export class ProviderService {
 
   static getServerPort(): number {
     return ProviderService.serverPort
+  }
+
+  static setProxyToken(token: string | null): void {
+    ProviderService.proxyToken = token
+  }
+
+  static getProxyToken(): string | null {
+    return ProviderService.proxyToken
   }
   private getConfigDir(): string {
     return getClaudeConfigHomeDir()
@@ -252,12 +261,13 @@ export class ProviderService {
 
   private buildManagedEnv(
     provider: SavedProvider,
-    options?: { proxyPath?: string; modelId?: string },
+    options?: { proxyPath?: string; modelId?: string; proxyToken?: string | null },
   ): Record<string, string> {
     return buildProviderManagedEnv(provider, {
       proxyPath: options?.proxyPath,
       modelId: options?.modelId,
       serverPort: ProviderService.serverPort,
+      proxyToken: options?.proxyToken,
     })
   }
 
@@ -266,6 +276,7 @@ export class ProviderService {
     const env = this.buildManagedEnv(provider, {
       proxyPath: `/proxy/providers/${provider.id}`,
       modelId,
+      proxyToken: ProviderService.proxyToken,
     })
     if (isOfficialAnthropicProvider(provider)) return env
 

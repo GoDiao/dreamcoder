@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 import { BrowserHostChannel, createBrowserHostSocketData, type BrowserHostSocketData } from './hostChannel.js'
 import { BROWSER_HOST_PROTOCOL_VERSION } from './protocol.js'
-import { readTokenLine, startBrowserHostTokenReader } from './stdinToken.js'
+import { readLaunchTokens, readTokenLine, startBrowserHostTokenReader, startLaunchTokenReader } from './stdinToken.js'
 
 function streamOf(...chunks: string[]) {
   const encoder = new TextEncoder()
@@ -71,5 +71,27 @@ describe('reading the channel token from stdin', () => {
 
   test('does nothing when there is no stdin stream', async () => {
     await startBrowserHostTokenReader(new BrowserHostChannel(), null)
+  })
+
+  test('reads a paired browser-host and desktop launch token from stdin', async () => {
+    const desktopToken = 'cd'.repeat(32)
+    expect(await readLaunchTokens(streamOf(`${token} ${desktopToken}\n`))).toEqual({
+      browserHostToken: token,
+      desktopToken,
+    })
+
+    const channel = new BrowserHostChannel()
+    const receivedDesktopTokens: string[] = []
+    await startLaunchTokenReader(channel, streamOf(`${token} ${desktopToken}\n`), (value) => {
+      receivedDesktopTokens.push(value)
+    })
+    expect(receivedDesktopTokens).toEqual([desktopToken])
+  })
+
+  test('rejects malformed launch token pairs', async () => {
+    expect(await readLaunchTokens(streamOf(`${token} short\n`))).toEqual({
+      browserHostToken: null,
+      desktopToken: null,
+    })
   })
 })

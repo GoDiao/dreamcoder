@@ -53,15 +53,20 @@ describe('startSidecar', () => {
     await new Promise((resolve) => setImmediate(resolve))
 
     expect(runtime.token).toMatch(/^[0-9a-f]{64}$/)
-    expect(written.join('')).toBe(`${runtime.token}\n`)
+    expect(runtime.desktopToken).toMatch(/^[0-9a-f]{64}$/)
+    expect(runtime.desktopToken).not.toBe(runtime.token)
+    expect(written.join('')).toBe(`${runtime.token} ${runtime.desktopToken}\n`)
     expect(ended).not.toHaveBeenCalled()
     expect(child.stdin.writableEnded).toBe(false)
 
     const [binary, args, options] = spawnMock.mock.calls[0] as [string, string[], { env: Record<string, string>; stdio: string[] }]
     expect(binary).toBe('/bin/sidecar')
+    expect(args).toContain('--desktop-auth')
     expect(options.stdio).toEqual(['pipe', 'pipe', 'pipe'])
     expect(args.join(' ')).not.toContain(runtime.token)
+    expect(args.join(' ')).not.toContain(runtime.desktopToken)
     expect(Object.values(options.env)).not.toContain(runtime.token)
+    expect(Object.values(options.env)).not.toContain(runtime.desktopToken)
   })
 
   it('uses a different token for every start', async () => {

@@ -1,4 +1,4 @@
-import { isLoopbackHost } from '../h5AccessPolicy.js'
+import { isTrustedDesktopOrigin } from '../h5AccessPolicy.js'
 
 export function corsHeaders(origin?: string | null): Record<string, string> {
   const allowedOrigin = origin || 'http://localhost:3000'
@@ -28,27 +28,9 @@ export type CorsResolution = {
 
 export type CorsResolutionOptions = {
   h5Enabled?: boolean
+  explicitAuthRequired?: boolean
+  trustedDesktopOrigins?: ReadonlySet<string>
   isOriginAllowed?: (origin: string) => Promise<boolean>
-}
-
-const LOCAL_ORIGINS = new Set([
-  'dreamcoder://localhost',
-])
-
-function isLocalOrigin(origin?: string | null): boolean {
-  if (!origin) {
-    return true
-  }
-
-  if (LOCAL_ORIGINS.has(origin)) {
-    return true
-  }
-
-  try {
-    return isLoopbackHost(new URL(origin).hostname)
-  } catch {
-    return false
-  }
 }
 
 export async function resolveCors(
@@ -64,7 +46,7 @@ export async function resolveCors(
     }
   }
 
-  if (!options.h5Enabled || isLocalOrigin(origin)) {
+  if (options.explicitAuthRequired || isTrustedDesktopOrigin(origin, options.trustedDesktopOrigins)) {
     return {
       allowed: true,
       rejected: false,
@@ -75,7 +57,7 @@ export async function resolveCors(
     }
   }
 
-  if (options.isOriginAllowed && await options.isOriginAllowed(origin)) {
+  if (options.h5Enabled && options.isOriginAllowed && await options.isOriginAllowed(origin)) {
     return {
       allowed: true,
       rejected: false,
