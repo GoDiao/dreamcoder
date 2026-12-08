@@ -127,8 +127,19 @@ function applyEvent(state: SessionState, event: SessionStateEvent): SessionState
       return { ...state, process: event.detail ? { ...process, detail: event.detail } : process }
     }
 
+    case 'turn_starting':
+      if (state.turn.phase !== 'idle') return state
+      return { ...state, turn: { phase: 'starting', startedAt: event.at } }
+
     case 'turn_started':
-      return { ...state, turn: { phase: 'running', startedAt: event.at, activity: 'thinking' } }
+      return {
+        ...state,
+        turn: {
+          phase: 'running',
+          startedAt: state.turn.phase === 'starting' ? state.turn.startedAt ?? event.at : event.at,
+          activity: 'thinking',
+        },
+      }
 
     case 'turn_ended':
       return { ...state, turn: { phase: 'idle' }, artifactWait: null }
@@ -143,7 +154,7 @@ function applyEvent(state: SessionState, event: SessionStateEvent): SessionState
         turn: {
           phase: state.pendingPermissions.length > 0 ? 'awaiting_permission' : 'running',
           startedAt: state.turn.phase === 'idle' ? event.at : state.turn.startedAt ?? event.at,
-          activity: state.turn.phase === 'idle' ? 'thinking' : state.turn.activity,
+          activity: state.turn.phase === 'idle' ? 'thinking' : state.turn.activity ?? 'thinking',
         },
       }
 
@@ -285,7 +296,7 @@ function applyProcessPhase(
     process,
     permission: { ...state.permission, effective: null },
     runtime: { ...state.runtime, effective: null },
-    turn: { phase: 'idle' },
+    turn: starting && state.turn.phase === 'starting' ? state.turn : { phase: 'idle' },
     pendingPermissions: [],
     pendingBrowserGrants: [],
     browserActivity: null,

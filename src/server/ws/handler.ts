@@ -33,6 +33,8 @@ import {
   peekSessionRuntime,
   resetConversationState,
   type SessionSlashCommand,
+  type StartingTurnOutcome,
+  type StartingTurnState,
 } from './sessionRuntime.js'
 import { sessionStateStore, type SessionStateChange } from '../session/state/store.js'
 import type { RestartReason, RuntimeSelection, SessionState } from '../session/state/types.js'
@@ -442,6 +444,103 @@ export async function deliverUserTurn(
     return { ok: true }
   }
 
+  const requestedId = messageIdFrom(options.id)
+  if (turnQueue.shouldQueue(sessionId, content, origin)) {
+    while (peekSessionRuntime(sessionId)?.startingTurn) {
+      const outcome = await peekSessionRuntime(sessionId)!.startingTurn!.promise
+      if (outcome !== 'started') {
+        return outcome === 'stopped'
+          ? { ok: true }
+          : { ok: false, code: 'CLI_START_FAILED', message: 'The session could not be started.' }
+      }
+    }
+    const ready = await prepareSessionForUserTurn(sessionId, content, desktopSlashCommand, options.title)
+    if (!ready.ok) return ready
+    ensurePipelineAttached(sessionId)
+    const queued = turnQueue.queueMessage(sessionId, requestedId ?? crypto.randomUUID(), content, options.attachments)
+    return queued ? { ok: true } : reportCliNotRunning(sessionId)
+  }
+
+  const sessionRuntime = getSessionRuntime(sessionId)
+  const previousStartingTurn = sessionRuntime.startingTurn
+  let startingTurn: StartingTurnState | undefined
+  let finishStartingTurn: ((outcome: StartingTurnOutcome) => void) | undefined
+  if ((store.peek(sessionId)?.turn.phase ?? 'idle') === 'idle') {
+    const promise = new Promise<StartingTurnOutcome>((resolve) => {
+      finishStartingTurn = resolve
+    })
+    startingTurn = { promise, stopRequested: false }
+    sessionRuntime.startingTurn = startingTurn
+    store.apply(sessionId, { type: 'turn_starting', at: Date.now() })
+  }
+
+  let outcome: StartingTurnOutcome = 'failed'
+  try {
+    if (previousStartingTurn) {
+      await previousStartingTurn.promise
+    }
+
+    const ready = await prepareSessionForUserTurn(sessionId, content, desktopSlashCommand, options.title)
+    if (!ready.ok) return ready
+
+    const reports = await turnQueue.claimReports(sessionId)
+
+    const shouldForwardCurrentTurnLocalCommand =
+      createCurrentTurnLocalCommandForwarder(desktopSlashCommand)
+
+    ensurePipelineAttached(sessionId)
+    const pipeline = getPipeline(sessionId)
+    pipeline.stream.stopRequested = Boolean(startingTurn?.stopRequested)
+    pipeline.gate = (cliMsg) =>
+      (cliMsg.type === 'result' && cliMsg.is_error) || shouldForwardCurrentTurnLocalCommand(cliMsg)
+
+    const messageId = requestedId ?? (origin ? crypto.randomUUID() : undefined)
+    const sent = conversationService.sendMessage(
+      sessionId,
+      content,
+      options.attachments,
+      messageId,
+      origin,
+      reports,
+    )
+    if (!sent) return reportCliNotRunning(sessionId)
+
+    pipeline.gate = undefined
+    await turnQueue.markReportsDelivered(sessionId, reports)
+    if (origin && messageId) {
+      broadcastToSession(sessionId, { type: 'user_message', id: messageId, content, origin })
+    }
+    if (startingTurn?.stopRequested) {
+      pipeline.stream.stopRequested = true
+      conversationService.sendInterrupt(sessionId)
+      outcome = 'stopped'
+      return { ok: true }
+    }
+    store.apply(sessionId, { type: 'turn_started', at: Date.now() })
+    outcome = 'started'
+    return { ok: true }
+  } finally {
+    if (startingTurn) {
+      const finalOutcome: StartingTurnOutcome = startingTurn.stopRequested ? 'stopped' : outcome
+      const currentRuntime = peekSessionRuntime(sessionId)
+      const ownsSlot = currentRuntime?.startingTurn === startingTurn
+      if (ownsSlot && finalOutcome !== 'started' && !startingTurn.stopRequested && store.peek(sessionId)?.turn.phase === 'starting') {
+        store.apply(sessionId, { type: 'turn_ended' })
+      }
+      if (ownsSlot) {
+        currentRuntime.startingTurn = undefined
+      }
+      finishStartingTurn?.(finalOutcome)
+    }
+  }
+}
+
+async function prepareSessionForUserTurn(
+  sessionId: string,
+  content: string,
+  desktopSlashCommand: ReturnType<typeof parseSlashCommand>,
+  title: string | undefined,
+): Promise<DeliverUserTurnResult> {
   const initialRuntimeTransition = await waitForRuntimeTransitionBeforeUserTurn(sessionId)
   if (!initialRuntimeTransition.ok) {
     return { ok: false, code: 'CLI_RESTART_FAILED', message: initialRuntimeTransition.message ?? '' }
@@ -459,7 +558,7 @@ export async function deliverUserTurn(
     }
     getSessionRuntime(sessionId).title = titleState
   }
-  const titleInput = getTitleInputForUserMessage(content, desktopSlashCommand, options.title)
+  const titleInput = getTitleInputForUserMessage(content, desktopSlashCommand, title)
   if (titleInput) {
     titleState.userMessageCount++
     titleState.allUserMessages.push(titleInput)
@@ -493,40 +592,6 @@ export async function deliverUserTurn(
     return { ok: false, code: 'CLI_RESTART_FAILED', message: startupRuntimeTransition.message ?? '' }
   }
 
-  const requestedId = messageIdFrom(options.id)
-  if (turnQueue.shouldQueue(sessionId, content, origin)) {
-    ensurePipelineAttached(sessionId)
-    const queued = turnQueue.queueMessage(sessionId, requestedId ?? crypto.randomUUID(), content, options.attachments)
-    return queued ? { ok: true } : reportCliNotRunning(sessionId)
-  }
-
-  const reports = await turnQueue.claimReports(sessionId)
-
-  const shouldForwardCurrentTurnLocalCommand =
-    createCurrentTurnLocalCommandForwarder(desktopSlashCommand)
-
-  ensurePipelineAttached(sessionId)
-  const pipeline = getPipeline(sessionId)
-  pipeline.gate = (cliMsg) =>
-    (cliMsg.type === 'result' && cliMsg.is_error) || shouldForwardCurrentTurnLocalCommand(cliMsg)
-
-  const messageId = requestedId ?? (origin ? crypto.randomUUID() : undefined)
-  const sent = conversationService.sendMessage(
-    sessionId,
-    content,
-    options.attachments,
-    messageId,
-    origin,
-    reports,
-  )
-  if (!sent) return reportCliNotRunning(sessionId)
-
-  pipeline.gate = undefined
-  await turnQueue.markReportsDelivered(sessionId, reports)
-  if (origin && messageId) {
-    broadcastToSession(sessionId, { type: 'user_message', id: messageId, content, origin })
-  }
-  store.apply(sessionId, { type: 'turn_started', at: Date.now() })
   return { ok: true }
 }
 
@@ -864,6 +929,13 @@ function handleStopGeneration(ws: ServerWebSocket<WebSocketData>) {
   console.log(`[WS] Stop generation requested for session: ${sessionId}`)
   if (turnQueue.interrupt(sessionId)) return
   getBrowserRuntime().service.stop(sessionId)
+
+  const startingTurn = peekSessionRuntime(sessionId)?.startingTurn
+  if (startingTurn && store.peek(sessionId)?.turn.phase === 'starting') {
+    startingTurn.stopRequested = true
+    store.apply(sessionId, { type: 'turn_ended' })
+    return
+  }
 
   getPipeline(sessionId).stream.stopRequested = true
 

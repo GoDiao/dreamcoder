@@ -1736,4 +1736,46 @@ describe('ChatInput file mentions', () => {
       expect(useChatStore.getState().sessions[sessionId]?.messages.at(-1)).toMatchObject({ type: 'user_text', content: 'Q3 results' })
     })
   })
+
+  it('keeps the Stop button enabled when startup patches arrive while turn is starting', async () => {
+    render(<ChatInput sessionId={sessionId} />)
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'start session', selectionStart: 13 } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    const stopButton = await screen.findByRole('button', { name: 'Stop' })
+    expect(stopButton).toBeEnabled()
+
+    act(() => {
+      useChatStore.getState().handleServerMessage(sessionId, {
+        type: 'session_snapshot',
+        state: {
+          id: sessionId,
+          version: 1,
+          permission: { desired: 'default', effective: null },
+          runtime: { desired: null, effective: null },
+          title: { text: null, source: null },
+          workspace: { workDir: '/repo', projectRoot: '/repo', workDirExists: true },
+          process: { phase: 'starting', generation: 1, detail: 'creating_worktree' },
+          turn: { phase: 'starting', startedAt: Date.now() },
+          pendingPermissions: [],
+          pendingBrowserGrants: [],
+          browserActivity: null,
+          artifactWait: null,
+          slashCommands: [],
+          activeGoal: null,
+          backgroundTasks: [],
+          uiPages: [],
+          pendingReports: [],
+          queuedMessages: [],
+          team: null,
+          clientCount: 1,
+        },
+      })
+    })
+
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
+    expect(useChatStore.getState().sessions[sessionId]?.chatState).toBe('thinking')
+    expect(useChatStore.getState().sessions[sessionId]?.statusVerb).toBe('Creating worktree')
+  })
 })

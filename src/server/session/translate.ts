@@ -498,6 +498,7 @@ function translateMessages(
       }
       if (subtype === 'session_state_changed') {
         if (cliMsg.state === 'running' || cliMsg.state === 'requires_action' || cliMsg.state === 'idle') {
+          if (streamState.stopRequested && cliMsg.state !== 'idle') return []
           events.push({ type: 'turn_state_reported', state: cliMsg.state, at: now })
         }
         return []

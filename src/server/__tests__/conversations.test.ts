@@ -970,7 +970,7 @@ describe('WebSocket Chat Integration', () => {
     expect(types).toContain('message_complete')
 
     const turnPhases = messages.map(turnPhaseOf).filter(Boolean)
-    expect(turnPhases[0]).toBe('running')
+    expect(turnPhases.slice(0, 2)).toEqual(['starting', 'running'])
   })
 
   it('emits a worktree startup status before launching a repository session', async () => {

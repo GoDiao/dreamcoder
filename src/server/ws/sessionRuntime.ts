@@ -39,6 +39,13 @@ export function getServerEndpoint(): SessionEndpoint {
  * until the reconnect grace period expires, and `/clear` only resets the
  * conversation part of it. Dispose it to forget the session entirely.
  */
+export type StartingTurnOutcome = 'started' | 'stopped' | 'failed'
+
+export type StartingTurnState = {
+  promise: Promise<StartingTurnOutcome>
+  stopRequested: boolean
+}
+
 export type SessionRuntime = {
   clients: Set<ServerWebSocket<WebSocketData>>
   pipeline?: OutputPipeline
@@ -50,6 +57,7 @@ export type SessionRuntime = {
   queuedFromRuntime?: { selection: RuntimeSelection | null }
   queuedPayloads: Map<string, { content: string; attachments?: AttachmentRef[] }>
   startup?: Promise<void>
+  startingTurn?: StartingTurnState
   prewarm: {
     pending: boolean
     done: boolean

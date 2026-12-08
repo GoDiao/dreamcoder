@@ -222,7 +222,7 @@ type SessionState = {
     lastError?: { code: string; message: string }
   }
   turn: {
-    phase: 'idle' | 'running' | 'awaiting_permission'
+    phase: 'idle' | 'starting' | 'running' | 'awaiting_permission'
     startedAt?: number
     activity?: 'thinking' | 'streaming' | 'tool' | 'compacting'
   }
@@ -255,7 +255,7 @@ type RuntimeSelection = { providerId: string | null; modelId: string; effort?: s
 | `title` | 改名、AI 生成、`/goal` | 是 | `custom-title`、`ai-title`（已有） |
 | `workspace` | 建会话、CLI 的 `init` | 是 | `session-meta`（已有，只在值变化时追加） |
 | `process` | 仅 ProcessSupervisor | 否 | — |
-| `turn` | 仅 OutputPipeline | 否 | — |
+| `turn` | OutputPipeline、CommandRouter（`turn_starting`、`turn_started`、`turn_ended`） | 否 | — |
 | `pendingPermissions` | OutputPipeline（出现、撤销）、CommandRouter（已处理） | 否，CLI 退出即失效 | — |
 | `pendingBrowserGrants` | 浏览器授权（出现、撤销） | 否，CLI 退出即失效 | — |
 | `browserActivity` | 浏览器服务（调用开始、结束） | 否 | — |

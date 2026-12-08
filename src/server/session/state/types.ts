@@ -80,7 +80,7 @@ export type TitleSource = 'custom' | 'ai' | 'goal' | 'first-message'
 
 export type ProcessPhase = 'stopped' | 'starting' | 'prewarmed' | 'running' | 'restarting' | 'stopping' | 'failed'
 
-export type TurnPhase = 'idle' | 'running' | 'awaiting_permission'
+export type TurnPhase = 'idle' | 'starting' | 'running' | 'awaiting_permission'
 
 export type TurnActivity = 'thinking' | 'streaming' | 'tool' | 'compacting'
 
@@ -167,6 +167,7 @@ export type SessionStateEvent =
   | { type: 'restart_queued'; reason: RestartReason }
   | { type: 'restart_cancelled' }
   | { type: 'process_detail_reported'; detail: ProcessDetail | null }
+  | { type: 'turn_starting'; at: number }
   | { type: 'turn_started'; at: number }
   | { type: 'turn_ended' }
   | { type: 'turn_state_reported'; state: 'running' | 'requires_action' | 'idle'; at: number }
