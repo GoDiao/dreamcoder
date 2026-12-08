@@ -104,6 +104,30 @@ describe('session state reducer', () => {
     expect(state.process.generation).toBe(3)
   })
 
+  it('keeps a starting turn across process startup, clears it on failure or stop, and preserves startedAt when running begins', () => {
+    const starting = reduce(createSessionState('s1'), { type: 'turn_starting', at: 100 })
+    expect(starting.turn).toEqual({ phase: 'starting', startedAt: 100 })
+
+    const stillStarting = reduce(
+      starting,
+      { type: 'process_phase_changed', phase: 'starting', generation: 1 },
+    )
+    expect(stillStarting.turn).toEqual({ phase: 'starting', startedAt: 100 })
+
+    expect(reduce(stillStarting, { type: 'process_phase_changed', phase: 'stopped', generation: 1 }).turn).toEqual({ phase: 'idle' })
+    expect(reduce(stillStarting, { type: 'process_phase_changed', phase: 'failed', generation: 1 }).turn).toEqual({ phase: 'idle' })
+
+    const viaTurnStarted = reduce(stillStarting, { type: 'turn_started', at: 250 })
+    expect(viaTurnStarted.turn).toEqual({ phase: 'running', startedAt: 100, activity: 'thinking' })
+
+    const viaCliRunning = reduce(stillStarting, { type: 'turn_state_reported', state: 'running', at: 300 })
+    expect(viaCliRunning.turn).toEqual({ phase: 'running', startedAt: 100, activity: 'thinking' })
+
+    const ignoredWhileRunning = reduceSessionState(viaTurnStarted, { type: 'turn_starting', at: 400 })
+    expect(ignoredWhileRunning.patch).toEqual({})
+    expect(ignoredWhileRunning.state).toBe(viaTurnStarted)
+  })
+
   it('waits for permission while a request is open and resumes once it closes', () => {
     const opened = reduce(
       createSessionState('s1'),

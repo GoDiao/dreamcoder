@@ -28,7 +28,7 @@ export function createTurnQueue(broadcast: SessionBroadcast, deliver: QueuedTurn
     const state = store.peek(sessionId)
     return !origin &&
       !content.trimStart().startsWith('/') &&
-      (state?.turn.phase !== 'idle' || (state?.queuedMessages.length ?? 0) > 0)
+      ((state?.turn.phase ?? 'idle') !== 'idle' || (state?.queuedMessages.length ?? 0) > 0)
   }
 
   function rememberPayload(sessionId: string, id: string, content: string, attachments?: AttachmentRef[]): void {

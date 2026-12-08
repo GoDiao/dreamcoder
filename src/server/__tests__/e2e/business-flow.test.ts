@@ -723,7 +723,7 @@ describe('Business Flow: WebSocket Chat', () => {
     const turnPhases = messages
       .filter((m) => m.type === 'session_patch' && m.changes?.turn)
       .map((m) => m.changes.turn.phase)
-    expect(turnPhases[0]).toBe('running')
+    expect(turnPhases.slice(0, 2)).toEqual(['starting', 'running'])
     expect(turnPhases.at(-1)).toBe('idle')
   }, 40_000)
 

@@ -5,6 +5,7 @@ import * as os from 'os'
 import * as path from 'path'
 import {
   __resetWebSocketHandlerStateForTests,
+  deliverUserTurn,
   getActiveSessionIds,
   getSessionState,
   getSlashCommands,
@@ -492,5 +493,229 @@ describe('the title input of a user message', () => {
   it('falls back to the message without a title, and still reads a goal from its arguments', () => {
     expect(getTitleInputForUserMessage('fix the login', null, undefined)).toBe('fix the login')
     expect(getTitleInputForUserMessage('/goal ship it', parseSlashCommand('/goal ship it'), '  ')).toBe('ship it')
+  })
+})
+
+describe('deliverUserTurn during CLI startup', () => {
+  afterEach(() => {
+    __resetWebSocketHandlerStateForTests()
+    setServerEndpoint(null)
+    mock.restore()
+  })
+
+  function setupStartupMocks(sessionId: string) {
+    setServerEndpoint({ serverHost: '127.0.0.1', serverPort: 19999 })
+    let running = false
+    let outputCallback: ((msg: unknown) => void) | null = null
+    let resolveStart: (() => void) | undefined
+    let rejectStart: ((err: Error) => void) | undefined
+
+    spyOn(sessionService, 'getSessionWorkDir').mockResolvedValue('/tmp/startup-test')
+    spyOn(sessionService, 'getSessionRestoreInfo').mockResolvedValue(null)
+    spyOn(sessionService, 'getSessionLaunchInfo').mockResolvedValue(null)
+    spyOn(sessionService, 'getPendingReports').mockResolvedValue([])
+    spyOn(conversationService, 'hasSession').mockImplementation((id) => id === sessionId && running)
+    spyOn(conversationService, 'getGeneration').mockImplementation((id) => (id === sessionId && running ? 1 : 0))
+    spyOn(conversationService, 'onOutput').mockImplementation((id, cb) => {
+      if (id === sessionId) outputCallback = cb
+    })
+    spyOn(conversationService, 'removeOutputCallback').mockImplementation((id) => {
+      if (id === sessionId) outputCallback = null
+    })
+    const startSession = spyOn(conversationService, 'startSession').mockImplementation((id) => {
+      sessionStateStore.apply(id, { type: 'process_phase_changed', phase: 'starting', generation: 1 })
+      return new Promise<number>((resolve, reject) => {
+        resolveStart = () => {
+          running = true
+          sessionStateStore.apply(id, { type: 'process_phase_changed', phase: 'running', generation: 1 })
+          resolve(1)
+        }
+        rejectStart = (err: Error) => {
+          sessionStateStore.apply(id, { type: 'process_phase_changed', phase: 'failed', generation: 1 })
+          reject(err)
+        }
+      })
+    })
+    const sentMessages: Array<{ content: string; priority?: string; origin?: unknown }> = []
+    const sendMessage = spyOn(conversationService, 'sendMessage').mockImplementation(
+      (_id, content, _attachments, _messageId, origin, _reports, priority) => {
+        sentMessages.push({ content, priority, origin })
+        return true
+      },
+    )
+    const sendInterrupt = spyOn(conversationService, 'sendInterrupt').mockReturnValue(true)
+    const stopSession = spyOn(conversationService, 'stopSession').mockImplementation(() => {})
+
+    return {
+      startSession,
+      sendMessage,
+      sendInterrupt,
+      stopSession,
+      sentMessages,
+      emitCliOutput: (msg: unknown) => outputCallback?.(msg),
+      finishStart: () => resolveStart?.(),
+      failStart: (err: Error) => rejectStart?.(err),
+    }
+  }
+
+  it('keeps turn in starting while CLI starts and preserves startedAt once running', async () => {
+    const sessionId = `startup-phase-${crypto.randomUUID()}`
+    const harness = setupStartupMocks(sessionId)
+
+    const delivery = deliverUserTurn(sessionId, 'hello')
+    await waitFor(() => harness.startSession.mock.calls.length === 1)
+
+    const duringStartup = getSessionState(sessionId)?.turn
+    expect(duringStartup?.phase).toBe('starting')
+    expect(typeof duringStartup?.startedAt).toBe('number')
+
+    harness.finishStart()
+    const result = await delivery
+
+    expect(result).toEqual({ ok: true })
+    expect(getSessionState(sessionId)?.turn).toEqual({
+      phase: 'running',
+      startedAt: duringStartup?.startedAt,
+      activity: 'thinking',
+    })
+  })
+
+  it('returns turn to idle when CLI startup fails or sending reports CLI_NOT_RUNNING', async () => {
+    const failedId = `startup-fail-${crypto.randomUUID()}`
+    const failedHarness = setupStartupMocks(failedId)
+    const failedDelivery = deliverUserTurn(failedId, 'hello')
+    await waitFor(() => failedHarness.startSession.mock.calls.length === 1)
+    expect(getSessionState(failedId)?.turn.phase).toBe('starting')
+
+    failedHarness.failStart(new Error('spawn failed'))
+    const failedResult = await failedDelivery
+    expect(failedResult.ok).toBe(false)
+    expect(getSessionState(failedId)?.turn.phase).toBe('idle')
+
+    mock.restore()
+    __resetWebSocketHandlerStateForTests()
+
+    const notRunningId = `startup-not-running-${crypto.randomUUID()}`
+    const notRunningHarness = setupStartupMocks(notRunningId)
+    notRunningHarness.sendMessage.mockReturnValue(false)
+    const notRunningDelivery = deliverUserTurn(notRunningId, 'hello')
+    await waitFor(() => notRunningHarness.startSession.mock.calls.length === 1)
+    notRunningHarness.finishStart()
+    const notRunningResult = await notRunningDelivery
+
+    expect(notRunningResult.ok).toBe(false)
+    expect(notRunningResult.code).toBe('CLI_NOT_RUNNING')
+    expect(getSessionState(notRunningId)?.turn.phase).toBe('idle')
+  })
+
+  it('stops cleanly during startup without killing the process or flashing back to running', async () => {
+    const sessionId = `startup-stop-${crypto.randomUUID()}`
+    const ws = makeClientSocket(sessionId)
+    handleWebSocket.open(ws)
+    const harness = setupStartupMocks(sessionId)
+
+    const delivery = deliverUserTurn(sessionId, 'stop me')
+    await waitFor(() => harness.startSession.mock.calls.length === 1)
+    expect(getSessionState(sessionId)?.turn.phase).toBe('starting')
+
+    handleWebSocket.message(ws, JSON.stringify({ type: 'stop_generation' }))
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+    expect(harness.stopSession).not.toHaveBeenCalled()
+    expect(harness.sendInterrupt).not.toHaveBeenCalled()
+
+    harness.finishStart()
+    const result = await delivery
+    expect(result).toEqual({ ok: true })
+    expect(harness.sentMessages).toHaveLength(1)
+    expect(harness.sentMessages[0]?.content).toBe('stop me')
+    expect(harness.sendInterrupt).toHaveBeenCalledWith(sessionId)
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+
+    harness.emitCliOutput({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+
+    harness.emitCliOutput({ type: 'result', is_error: true, result: 'Interrupted' })
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+  })
+
+  it('queues a second message sent during startup and delivers it after the first message', async () => {
+    const sessionId = `startup-queue-${crypto.randomUUID()}`
+    const harness = setupStartupMocks(sessionId)
+
+    const first = deliverUserTurn(sessionId, 'first message')
+    await waitFor(() => harness.startSession.mock.calls.length === 1)
+    expect(getSessionState(sessionId)?.turn.phase).toBe('starting')
+
+    const second = deliverUserTurn(sessionId, 'second message')
+    harness.finishStart()
+
+    expect(await first).toEqual({ ok: true })
+    expect(await second).toEqual({ ok: true })
+    expect(harness.sentMessages.map((entry) => [entry.content, entry.priority])).toEqual([
+      ['first message', undefined],
+      ['second message', 'later'],
+    ])
+  })
+
+  it('discards a follow-up queued during startup when Stop is clicked', async () => {
+    const sessionId = `startup-queue-stop-${crypto.randomUUID()}`
+    const ws = makeClientSocket(sessionId)
+    handleWebSocket.open(ws)
+    const harness = setupStartupMocks(sessionId)
+
+    const first = deliverUserTurn(sessionId, 'first message')
+    await waitFor(() => harness.startSession.mock.calls.length === 1)
+    expect(getSessionState(sessionId)?.turn.phase).toBe('starting')
+
+    const second = deliverUserTurn(sessionId, 'follow-up message')
+    handleWebSocket.message(ws, JSON.stringify({ type: 'stop_generation' }))
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+
+    harness.finishStart()
+    expect(await first).toEqual({ ok: true })
+    expect(await second).toEqual({ ok: true })
+
+    expect(harness.sentMessages.map((entry) => entry.content)).toEqual(['first message'])
+    expect(harness.sendInterrupt).toHaveBeenCalledWith(sessionId)
+    expect(getSessionState(sessionId)?.queuedMessages).toEqual([])
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+  })
+
+  it('does not re-trigger startup or duplicate errors for a follow-up queued during a failed startup', async () => {
+    const sessionId = `startup-queue-fail-${crypto.randomUUID()}`
+    const ws = makeClientSocket(sessionId)
+    handleWebSocket.open(ws)
+    const harness = setupStartupMocks(sessionId)
+
+    const first = deliverUserTurn(sessionId, 'first message')
+    await waitFor(() => harness.startSession.mock.calls.length === 1)
+    expect(getSessionState(sessionId)?.turn.phase).toBe('starting')
+
+    const second = deliverUserTurn(sessionId, 'follow-up message')
+    harness.failStart(new Error('spawn failed'))
+
+    expect((await first).ok).toBe(false)
+    expect((await second).ok).toBe(false)
+    expect(harness.startSession).toHaveBeenCalledTimes(1)
+    expect(harness.sentMessages).toEqual([])
+    expect(getSessionState(sessionId)?.queuedMessages).toEqual([])
+    expect(getSessionState(sessionId)?.turn.phase).toBe('idle')
+    const errorMessages = ws.sent.map((payload) => JSON.parse(payload)).filter((msg) => msg.type === 'error')
+    expect(errorMessages).toHaveLength(1)
+  })
+
+  it('handles messages with origin set the same way during startup', async () => {
+    const sessionId = `startup-origin-${crypto.randomUUID()}`
+    const harness = setupStartupMocks(sessionId)
+    const origin = { kind: 'session' as const, sessionId: 'parent-1', name: 'Parent', purpose: 'message' as const, summary: 'hi' }
+
+    const delivery = deliverUserTurn(sessionId, 'from parent', { origin })
+    await waitFor(() => harness.startSession.mock.calls.length === 1)
+    expect(getSessionState(sessionId)?.turn.phase).toBe('starting')
+
+    harness.finishStart()
+    expect(await delivery).toEqual({ ok: true })
+    expect(getSessionState(sessionId)?.turn.phase).toBe('running')
+    expect(harness.sentMessages[0]?.origin).toEqual(origin)
   })
 })

@@ -3193,6 +3193,26 @@ describe('chatStore history mapping', () => {
     expect(useChatStore.getState().sessions[TEST_SESSION_ID]?.statusVerb).toBe('')
   })
 
+  it('keeps chatState thinking and shows Creating worktree across startup patches while turn is starting', () => {
+    useChatStore.setState({ sessions: { [TEST_SESSION_ID]: makeSession({ chatState: 'idle' }) } })
+    sendSnapshot(mirrorState({ version: 1, turn: { phase: 'idle' } }))
+
+    useChatStore.getState().sendMessage(TEST_SESSION_ID, 'hello')
+    expect(useChatStore.getState().sessions[TEST_SESSION_ID]?.chatState).toBe('thinking')
+
+    sendPatch(2, { turn: { phase: 'starting', startedAt: 1000 } })
+    sendPatch(3, { process: { phase: 'starting', generation: 1, detail: 'creating_worktree' } })
+
+    const duringStartup = useChatStore.getState().sessions[TEST_SESSION_ID]
+    expect(duringStartup?.chatState).toBe('thinking')
+    expect(duringStartup?.statusVerb).toBe('Creating worktree')
+
+    sendPatch(4, { process: { phase: 'running', generation: 1 } })
+    const afterWorktree = useChatStore.getState().sessions[TEST_SESSION_ID]
+    expect(afterWorktree?.chatState).toBe('thinking')
+    expect(afterWorktree?.statusVerb).toBe('')
+  })
+
   it('asks for a fresh snapshot when a patch skips a version', () => {
     useChatStore.setState({ sessions: { [TEST_SESSION_ID]: makeSession({ chatState: 'idle' }) } })
     sendSnapshot(mirrorState({ version: 4 }))

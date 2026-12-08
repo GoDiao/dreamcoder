@@ -133,6 +133,16 @@ describe('StreamingIndicator elapsed time', () => {
     })
     expect(screen.queryByText(/^\d+s$/)).not.toBeInTheDocument()
   })
+
+  it('shows Creating worktree and elapsed time while turn is starting', () => {
+    useSettingsStore.setState({ locale: 'en' })
+    const session = sessionWithTurn('a', { phase: 'starting', startedAt: NOW - 4000 })
+    useChatStore.setState({ sessions: { a: { ...session, chatState: 'thinking', statusVerb: 'Creating worktree' } } })
+    render(<StreamingIndicator sessionId="a" />)
+
+    expect(screen.getByText('Creating worktree...')).toBeInTheDocument()
+    expect(screen.getByText('4s')).toBeInTheDocument()
+  })
 })
 
 describe('StreamingIndicator while the agent waits for the user', () => {
