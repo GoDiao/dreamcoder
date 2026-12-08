@@ -56,6 +56,7 @@ import {
   toolToAPISchema,
 } from "../../utils/api.js";
 import { getOauthAccountInfo } from "../../utils/auth.js";
+import { STREAM_CLOSED_EARLY_MESSAGE } from "../../utils/providerErrors.js";
 import {
   getBedrockExtraBodyParamsBetas,
   getMergedBetas,
@@ -2345,24 +2346,14 @@ async function* queryModel(
           throw new Error("Stream idle timeout - no chunks received");
         }
 
-        // Detect when the stream completed without producing any assistant messages.
-        // This covers two proxy failure modes:
-        // 1. No events at all (!partialMessage): proxy returned 200 with non-SSE body
-        // 2. Partial events (partialMessage set but no content blocks completed AND
-        //    no stop_reason received): proxy returned message_start but stream ended
-        //    before content_block_stop and before message_delta with stop_reason
-        // BetaMessageStream had the first check in _endRequest() but the raw Stream
-        // does not - without it the generator silently returns no assistant messages,
-        // causing "Execution error" in -p mode.
-        // Note: We must check stopReason to avoid false positives. For example, with
-        // structured output (--json-schema), the model calls a StructuredOutput tool
-        // on turn 1, then on turn 2 responds with end_turn and no content blocks.
-        // That's a legitimate empty response, not an incomplete stream.
-        if (!partialMessage || (newMessages.length === 0 && !stopReason)) {
+        if (signal.aborted) {
+          throw new APIUserAbortError();
+        }
+
+        if (!partialMessage || !stopReason) {
+          const reason = !partialMessage ? "no events" : "no stop_reason";
           logForDebugging(
-            !partialMessage
-              ? "Stream completed without receiving message_start event - triggering non-streaming fallback"
-              : "Stream completed with message_start but no content blocks completed - triggering non-streaming fallback",
+            `Stream ended before the reply was complete (${reason})`,
             { level: "error" },
           );
           logEvent("tengu_stream_no_events", {
@@ -2371,7 +2362,7 @@ async function* queryModel(
             request_id: (streamRequestId ??
               "unknown") as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
           });
-          throw new Error("Stream ended without receiving any events");
+          throw new Error(STREAM_CLOSED_EARLY_MESSAGE);
         }
 
         const isEmptyCompletion =

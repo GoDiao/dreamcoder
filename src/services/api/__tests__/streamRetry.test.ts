@@ -187,6 +187,54 @@ describe('retrying a stream that breaks in the middle', () => {
     expect(starts.mock.calls.length).toBe(stops.mock.calls.length)
   })
 
+  test('treats a stream that closes after a complete block without a stop_reason as incomplete', async () => {
+    const truncated = messageStart
+      + sse('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+      + sse('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Half an ans' } })
+      + sse('content_block_stop', { index: 0 })
+    const endpoint = serve([truncated, textReply('The full answer.')])
+
+    const { fallbacks, assistants, restarts } = await ask()
+
+    expect(endpoint.requests()).toBe(2)
+    expect(fallbacks).toBe(1)
+    expect(restarts).toHaveLength(1)
+    const last = assistants.at(-1)!
+    expect(last.isApiErrorMessage).toBeFalsy()
+    expect(last.message.content).toEqual([{ type: 'text', text: 'The full answer.' }])
+    expect(starts.mock.calls.length).toBe(stops.mock.calls.length)
+  })
+
+  test('keeps an empty reply that carried a stop_reason', async () => {
+    const empty = messageStart
+      + sse('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 0 } })
+      + sse('message_stop', {})
+    const endpoint = serve([empty, textReply('never sent')])
+
+    const { fallbacks, assistants, restarts } = await ask()
+
+    expect(endpoint.requests()).toBe(1)
+    expect(fallbacks).toBe(0)
+    expect(restarts).toHaveLength(0)
+    expect(assistants.filter((m) => m.isApiErrorMessage)).toHaveLength(0)
+  })
+
+  test('stays quiet when the user stops the reply after a block finished', async () => {
+    const partial = messageStart
+      + sse('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+      + sse('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Half an ans' } })
+      + sse('content_block_stop', { index: 0 })
+    const controller = new AbortController()
+    const endpoint = serve([{ openEnded: partial }, textReply('never sent')])
+
+    const { fallbacks, assistants, restarts } = await ask(controller, abortAfterFirstChunk(controller))
+
+    expect(endpoint.requests()).toBe(1)
+    expect(fallbacks).toBe(0)
+    expect(restarts).toHaveLength(0)
+    expect(assistants.filter((m) => m.isApiErrorMessage)).toHaveLength(0)
+  })
+
   test('treats the user stopping the reply as a stop, not a broken stream to retry', async () => {
     const partial = messageStart
       + sse('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
