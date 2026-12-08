@@ -271,4 +271,70 @@ describe('desktopRuntime browser H5 bootstrap', () => {
       reason: 'missing-token',
     } satisfies Partial<H5ConnectionRequiredError>)
   })
+
+  it('loads the server URL and per-launch desktop token from the Electron bridge', async () => {
+    const desktopToken = 'f'.repeat(64)
+    Object.assign(window, {
+      [ELECTRON_BRIDGE_KEY]: {
+        invoke: vi.fn(async (command: string) => {
+          if (command === 'get_server_url') return 'http://127.0.0.1:41234'
+          if (command === 'get_server_token') return desktopToken
+          return null
+        }),
+        listen: vi.fn(() => () => {}),
+        pathForFile: vi.fn(() => ''),
+      },
+    })
+    globalThis.fetch = vi.fn().mockResolvedValue(healthOkResponse()) as unknown as typeof fetch
+
+    try {
+      await expect(initializeDesktopServerUrl()).resolves.toBe('http://127.0.0.1:41234')
+      expect(clientMocks.setBaseUrl).toHaveBeenLastCalledWith('http://127.0.0.1:41234')
+      expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith(desktopToken)
+    } finally {
+      delete (window as unknown as Record<string, unknown>)[ELECTRON_BRIDGE_KEY]
+    }
+  })
+
+  it('authenticates and persists an H5 query token on a loopback browser URL', async () => {
+    window.history.pushState({}, '', '/?serverUrl=http%3A%2F%2F127.0.0.1%3A41234&h5Token=local-h5-token')
+    globalThis.fetch = vi.fn().mockResolvedValue(healthOkResponse()) as unknown as typeof fetch
+    clientMocks.postVerify.mockResolvedValueOnce({ ok: true })
+
+    await expect(initializeDesktopServerUrl()).resolves.toBe('http://127.0.0.1:41234')
+
+    expect(clientMocks.setBaseUrl).toHaveBeenLastCalledWith('http://127.0.0.1:41234')
+    expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith('local-h5-token')
+    expect(clientMocks.postVerify).toHaveBeenCalledWith('/api/h5-access/verify')
+    expect(window.localStorage.getItem(H5_TOKEN_STORAGE_KEY)).toBe('local-h5-token')
+    expect(window.localStorage.getItem(H5_SERVER_URL_STORAGE_KEY)).toBe('http://127.0.0.1:41234')
+  })
+
+  it('reuses a stored H5 token on reload when a loopback sidecar requires auth', async () => {
+    window.history.pushState({}, '', '/?serverUrl=http%3A%2F%2F127.0.0.1%3A41234')
+    window.localStorage.setItem(H5_SERVER_URL_STORAGE_KEY, 'http://127.0.0.1:41234')
+    window.localStorage.setItem(H5_TOKEN_STORAGE_KEY, 'saved-local-h5-token')
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(healthOkResponse())
+      .mockResolvedValueOnce(new Response(null, { status: 401 })) as unknown as typeof fetch
+    clientMocks.postVerify.mockResolvedValueOnce({ ok: true })
+
+    await expect(initializeDesktopServerUrl()).resolves.toBe('http://127.0.0.1:41234')
+
+    expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith('saved-local-h5-token')
+    expect(clientMocks.postVerify).toHaveBeenCalledWith('/api/h5-access/verify')
+  })
+
+  it('surfaces a recoverable H5 error when a loopback sidecar rejects browser access with 403', async () => {
+    window.history.pushState({}, '', '/?serverUrl=http%3A%2F%2F127.0.0.1%3A41234')
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(healthOkResponse())
+      .mockResolvedValueOnce(new Response(null, { status: 403 })) as unknown as typeof fetch
+
+    await expect(initializeDesktopServerUrl()).rejects.toMatchObject({
+      name: 'H5ConnectionRequiredError',
+      serverUrl: 'http://127.0.0.1:41234',
+      reason: 'verify-failed',
+    } satisfies Partial<H5ConnectionRequiredError>)
+  })
 })

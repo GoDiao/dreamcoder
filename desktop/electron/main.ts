@@ -417,6 +417,10 @@ const handlers: Record<string, Handler> = {
     if (sidecar) return sidecar.url
     throw new Error(sidecarError ?? 'desktop server did not start')
   },
+  get_server_token: () => {
+    if (sidecar) return sidecar.desktopToken
+    throw new Error(sidecarError ?? 'desktop server did not start')
+  },
   get_app_mode: () => currentAppMode(process.env, locations),
   set_app_mode: (args) => setAppMode(process.env, locations, {
     mode: String(args.mode),

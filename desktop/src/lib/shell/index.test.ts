@@ -22,8 +22,13 @@ afterEach(() => {
 
 describe('electron shell', () => {
   it('routes calls through the preload bridge', async () => {
-    const { bridge } = installBridge(async (command) => (command === 'get_server_url' ? 'http://127.0.0.1:4000' : null))
+    const { bridge } = installBridge(async (command) => {
+      if (command === 'get_server_url') return 'http://127.0.0.1:4000'
+      if (command === 'get_server_token') return 'a'.repeat(64)
+      return null
+    })
     await expect(electronShell.getServerUrl()).resolves.toBe('http://127.0.0.1:4000')
+    await expect(electronShell.getServerToken()).resolves.toBe('a'.repeat(64))
     await electronShell.openExternalLink('https://example.com')
     expect(bridge.invoke).toHaveBeenLastCalledWith('open_external', { url: 'https://example.com' })
   })

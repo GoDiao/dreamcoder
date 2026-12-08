@@ -38,7 +38,11 @@ export function getApiUrl(pathOrUrl: string) {
     return new URL(pathOrUrl).toString()
   } catch {
     const normalizedPath = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
-    return `${baseUrl}${normalizedPath}`
+    const url = new URL(`${baseUrl}${normalizedPath}`)
+    if (authToken) {
+      url.searchParams.set('token', authToken)
+    }
+    return url.toString()
   }
 }
 
