@@ -123,7 +123,7 @@ async function waitForTaskCompletion(taskId: string, getAppState: () => {
   while (Date.now() - startTime < timeoutMs) {
     // Check abort signal
     if (abortController?.signal.aborted) {
-      throw new AbortError();
+      throw new AbortError('The wait was interrupted. The task keeps running.');
     }
     const state = getAppState();
     const task = state.tasks?.[taskId] as TaskState | undefined;

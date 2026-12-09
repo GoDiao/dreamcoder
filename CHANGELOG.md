@@ -33,8 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
-- **An interrupted tool says it may have partly run.** When a tool was already running and you stopped it, its result now says so instead of leaving the model to assume nothing happened — a half-finished `npm install && npm run migrate` no longer reads as if it never started (#279, T-INJ-18). Thanks @iruzen-dono.
-
+- **The result of a stopped command now says it may have partly run.** A Bash or PowerShell command you stop already returned `Exit code 137` and the output it had produced, but nothing told the model the work may be half done. Its result now adds "It may have partly run before it was stopped: check the current state before running it again.", without pointing at a position in the result. A stopped `TaskOutput` wait says the task keeps running instead, since stopping the wait does not stop the task (#314). Thanks @iruzen-dono.
 - **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.
 - **Reading a file no longer appends a 340-character malware notice.** It was added to every file read, every @ mention and every file restored after compaction, for every model except `claude-opus-4-7`, and every later request carried it again (#311). Thanks @iruzen-dono.
 - **A reply through a provider in Anthropic format is no longer shown as complete when its stream closes early.** When the connection ends before the provider marks the reply finished, the agent removes the half reply and asks again, as it already did through the local proxy (#309). Thanks @iruzen-dono.

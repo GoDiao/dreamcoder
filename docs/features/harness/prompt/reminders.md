@@ -288,16 +288,16 @@
 
 ### T-INJ-18 中断时的工具结果说「用户现在不想做这个操作」，没说明工具可能已经部分执行
 
+- 状态：已修复（#314）：被停止的 Bash/PowerShell 命令（`ShellError.interrupted`）和抛出 `AbortError` 的工具，结果在中断标记后追加一句「It may have partly run before it was stopped: check the current state before running it again.」。只等待后台任务的 TaskOutput 被停止时不加这句，改用「The wait was interrupted. The task keeps running.」——它等待的任务并未随之停止。未执行就被取消的工具仍只发 `CANCEL_MESSAGE`。
 - 类型：优化
 - 严重程度：低
 - 体量：126 字符 × 被中断的工具数，加 29/42 字符的中断标记
 - 现状：
-  - 正在执行的工具被中断时，结果是 `CANCEL_MESSAGE`「The user doesn't want to take this action right now. STOP what you are doing and wait ...」（`src/services/tools/toolExecution.ts:416-450`；`messages.ts:215-216`）。
-  - 未执行的工具结果是「Interrupted by user」（`src/query.ts:124-149`，`1015-1030`）。
-  - 之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
+  - 已经被停止的 Bash/PowerShell 命令返回 `Exit code 137`、中断标记和它已经产生的输出（`BashTool.tsx:718` 抛 `ShellError`，`toolExecution.ts:1693` 经 `formatError` 生成结果），但没有任何一句说明它可能已经执行了一半。
+  - `CANCEL_MESSAGE`「The user doesn't want to take this action right now. STOP what you are doing and wait ...」（`src/services/tools/toolExecution.ts:416-450`）是给**从未开始**的工具用的；抛 `AbortError` 的工具（如 AgentTool、WebFetch）只拿到中断标记。
+  - 未执行的工具结果是「Interrupted by user」（`src/query.ts:124-149`，`1015-1030`），之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
 - 场景：Bash 跑 `npm install && npm run migrate` 时用户停止，迁移已执行一半。模型看到的文字暗示动作没发生，下一轮可能直接重跑迁移（推断）。
 - 参考：Codex 的 `<turn_aborted>`：「The user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.」（`codex:core/src/context/turn_aborted.rs:11-13`）。ZCode 标记与 DreamCoder 相同，被取消的工具统一用 `REJECT_MESSAGE` 文字（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/interrupt-marker.ts:11-16`）。
-- 状态：已修复（#314）：已经开始执行的工具被中断时，结果在中断标记后追加一句「The tool may have partly run: check the output above before assuming nothing happened.」（`formatError` 的 `ShellError.interrupted` 与 `AbortError` 两条路径）。未执行就被取消的工具保持只发 `CANCEL_MESSAGE`——那一步确实什么都没做，说「可能已部分执行」反而不对。
 - 改法方向：Bash 等有副作用的工具被中断时，结果补一句「命令可能已部分执行，继续前先检查状态」。
 - 确定程度：代码确认（模型行为为推断）
 
@@ -380,7 +380,7 @@
 | T-INJ-15 | system-reminder 嵌套 | 问题 | 低 | 37/处 |
 | T-INJ-16 | verification 子 agent 每批次重复 CRITICAL 提醒 | 优化 | 低 | 259/次请求 |
 | T-INJ-17 | 恢复时插入续跑指令和假 assistant 回复，但不续跑 | 问题 | 低 | 56/次重启 |
-| T-INJ-18 | 中断结果不说明可能已部分执行 | 已修复 | 低 | 126/工具 |
+| T-INJ-18 | 中断结果不说明可能已部分执行 | 优化 | 低 | 126/工具 |
 | T-INJ-19 | 子目录 CLAUDE.md 无指令说明，不读 AGENTS.md | 问题 | 低 | 52 + 内容 |
 | T-INJ-20 | 缺失：静默轮数提醒 | 缺失 | 低 | ZCode 139/次 |
 | T-INJ-21 | 缺失：`<total_tokens>`（不建议照搬） | 缺失 | 低 | ZCode 86/批次 |

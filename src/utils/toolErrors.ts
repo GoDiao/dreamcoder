@@ -7,7 +7,10 @@ import {
 
 export function formatError(error: unknown): string {
   if (error instanceof AbortError) {
-    return `${error.message || INTERRUPT_MESSAGE_FOR_TOOL_USE}\n${INTERRUPTED_TOOL_RESULT_NOTE}`
+    return (
+      error.message ||
+      `${INTERRUPT_MESSAGE_FOR_TOOL_USE}\n${INTERRUPTED_TOOL_RESULT_NOTE}`
+    )
   }
   if (!(error instanceof Error)) {
     return String(error)
