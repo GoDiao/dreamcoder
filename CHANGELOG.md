@@ -33,6 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **The system prompt names its tools and formats the environment section correctly.** The environment list no longer nests the git line under the line above it and the header no longer ends with a space; the session guidance says "the AskUserQuestion tool" and "the Glob or Grep tool"; the task guidance points at TaskUpdate for marking a task complete; the truncated git status hint says "using the Bash tool"; and the sub-agent environment block names the repository line the same way as the main one and tells a sub-agent when it runs in a worktree (#278, T-SYS-18). Thanks @iruzen-dono.
 - **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.
 - **Reading a file no longer appends a 340-character malware notice.** It was added to every file read, every @ mention and every file restored after compaction, for every model except `claude-opus-4-7`, and every later request carried it again (#311). Thanks @iruzen-dono.
 - **A reply through a provider in Anthropic format is no longer shown as complete when its stream closes early.** When the connection ends before the provider marks the reply finished, the agent removes the half reply and asks again, as it already did through the local proxy (#309). Thanks @iruzen-dono.

@@ -16,6 +16,7 @@ import { FILE_READ_TOOL_NAME } from '../tools/FileReadTool/prompt.js'
 import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
 import { TODO_WRITE_TOOL_NAME } from '../tools/TodoWriteTool/constants.js'
 import { TASK_CREATE_TOOL_NAME } from '../tools/TaskCreateTool/constants.js'
+import { TASK_UPDATE_TOOL_NAME } from '../tools/TaskUpdateTool/constants.js'
 import type { Tools } from '../Tool.js'
 import type { Command } from '../types/command.js'
 import { BASH_TOOL_NAME } from '../tools/BashTool/toolName.js'
@@ -192,10 +193,15 @@ Examples of the kind of risky actions that warrant user confirmation:
 When you encounter an obstacle, do not use destructive actions as a shortcut to simply make it go away. For instance, try to identify root causes and fix underlying issues rather than bypassing safety checks (e.g. --no-verify). If you discover unexpected state like unfamiliar files, branches, or configuration, investigate before deleting or overwriting, as it may represent the user's in-progress work. For example, typically resolve merge conflicts rather than discarding changes; similarly, if a lock file exists, investigate what process holds it rather than deleting it. In short: only take risky actions carefully, and when in doubt, ask before acting. Follow both the spirit and letter of these instructions - measure twice, cut once.`
 }
 
-function getUsingYourToolsSection(enabledTools: Set<string>): string {
+export function getUsingYourToolsSection(enabledTools: Set<string>): string {
   const taskToolName = [TASK_CREATE_TOOL_NAME, TODO_WRITE_TOOL_NAME].find(n =>
     enabledTools.has(n),
   )
+  const taskCompletionToolName =
+    taskToolName === TASK_CREATE_TOOL_NAME &&
+    enabledTools.has(TASK_UPDATE_TOOL_NAME)
+      ? TASK_UPDATE_TOOL_NAME
+      : taskToolName
 
   // Ant-native builds alias find/grep to embedded bfs/ugrep and remove the
   // dedicated Glob/Grep tools, so skip guidance pointing at them.
@@ -218,7 +224,7 @@ function getUsingYourToolsSection(enabledTools: Set<string>): string {
     `Do NOT use the ${BASH_TOOL_NAME} to run commands when a relevant dedicated tool is provided. Using dedicated tools allows the user to better understand and review your work. This is CRITICAL to assisting the user:`,
     providedToolSubitems,
     taskToolName
-      ? `Break down and manage your work with the ${taskToolName} tool. These tools are helpful for planning your work and helping the user track your progress. Mark each task as completed as soon as you are done with the task. Do not batch up multiple tasks before marking them as completed.`
+      ? `Break down and manage your work with the ${taskToolName} tool. These tools are helpful for planning your work and helping the user track your progress. Mark each task as completed with the ${taskCompletionToolName} tool as soon as you are done with the task. Do not batch up multiple tasks before marking them as completed.`
       : null,
     `You can call multiple tools in a single response. If you intend to call multiple tools and there are no dependencies between them, make all independent tool calls in parallel. Maximize use of parallel tool calls where possible to increase efficiency. However, if some tool calls depend on previous calls to inform dependent values, do NOT call these tools in parallel and instead call them sequentially. For instance, if one operation must complete before another starts, run these operations sequentially instead.`,
   ].filter(item => item !== null)
@@ -241,7 +247,7 @@ function getAgentToolSection(): string {
  * outputStyleConfig intentionally NOT moved here — identity framing lives
  * in the static intro pending eval.
  */
-function getSessionSpecificGuidanceSection(
+export function getSessionSpecificGuidanceSection(
   enabledTools: Set<string>,
   skillToolCommands: Command[],
 ): string | null {
@@ -251,11 +257,11 @@ function getSessionSpecificGuidanceSection(
   const hasAgentTool = enabledTools.has(AGENT_TOOL_NAME)
   const searchTools = hasEmbeddedSearchTools()
     ? `\`find\` or \`grep\` via the ${BASH_TOOL_NAME} tool`
-    : `the ${GLOB_TOOL_NAME} or ${GREP_TOOL_NAME}`
+    : `the ${GLOB_TOOL_NAME} or ${GREP_TOOL_NAME} tool`
 
   const items = [
     hasAskUserQuestionTool
-      ? `If you do not understand why the user has denied a tool call, use the ${ASK_USER_QUESTION_TOOL_NAME} to ask them.`
+      ? `If you do not understand why the user has denied a tool call, use the ${ASK_USER_QUESTION_TOOL_NAME} tool to ask them.`
       : null,
     getIsNonInteractiveSession()
       ? null
@@ -442,6 +448,8 @@ export async function computeEnvInfo(
   const [isGit, unameSR] = await Promise.all([getIsGit(), getUnameSR()])
 
   const modelDescription = getModelDescription(modelId)
+  const isWorktree = getCurrentWorktreeSession() !== null
+  const worktreeInfo = isWorktree ? 'Is a git worktree: Yes\n' : ''
 
   const additionalDirsInfo =
     additionalWorkingDirectories && additionalWorkingDirectories.length > 0
@@ -456,8 +464,8 @@ export async function computeEnvInfo(
   return `Here is useful information about the environment you are running in:
 <env>
 Working directory: ${getCwd()}
-Is directory a git repo: ${isGit ? 'Yes' : 'No'}
-${additionalDirsInfo}Platform: ${env.platform}
+Is a git repository: ${isGit}
+${worktreeInfo}${additionalDirsInfo}Platform: ${env.platform}
 ${getShellInfoLine()}
 OS Version: ${unameSR}
 </env>
@@ -485,7 +493,7 @@ export async function computeSimpleEnvInfo(
     isWorktree
       ? `This is a git worktree — an isolated copy of the repository. Run all commands from this directory. Do NOT \`cd\` to the original repository root.`
       : null,
-    [`Is a git repository: ${isGit}`],
+    `Is a git repository: ${isGit}`,
     additionalWorkingDirectories && additionalWorkingDirectories.length > 0
       ? `Additional working directories:`
       : null,
@@ -504,7 +512,7 @@ export async function computeSimpleEnvInfo(
 
   return [
     `# Environment`,
-    `You have been invoked in the following environment: `,
+    `You have been invoked in the following environment:`,
     ...prependBullets(envItems),
   ].join(`\n`)
 }
