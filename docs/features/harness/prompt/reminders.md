@@ -137,6 +137,7 @@
 ### T-INJ-07 `/goal` 续跑时模型只收到评估器的一句理由，没有目标原文、预算和无进展检查，也没有续跑上限
 
 - 状态：已修复（#270）：续跑消息写明是 /goal 自动续跑、目标原文、评估器理由；同一条用户消息内最多连续 10 次（计数放在查询循环里，压缩不清零），第 10 次要求汇报。另修了评审时发现的问题：评估器判未完成时同时要求停止，`executeHooks` 把停止要求和阻断信息分两次产出，结果 /goal 第一次判未完成就结束这一轮，从未自动续跑；现在 /goal 的 hook 判未完成时只返回阻断信息。评估器另有第三种答案「卡在用户这里」（`blocked: true`）：这一轮结束、不续跑，goal 保留。
+- 上限那一刻的收尾（#332）：第 10 次续跑后评估器还会再判一次，之前这条理由直接丢掉。现在它写成一条 `local-command-stdout`（`Continued 10 times in a row; the evaluator says this is still missing: …`，`src/goals/goalState.ts` 的 `goalLimitReachedText`，不动发给模型的内容，这一轮照常结束）；服务端 `parseGoalEvent` 解析成 `limit_reached` goal 事件（`src/server/transcript/classify.ts`），reducer 把它写进会话的 `activeGoal`（`continuations` 为 10、`message` 为理由），桌面端与 H5 的目标卡片显示「Goal continuation limit reached / 目标续跑已达上限」和理由，中英文 `desktop/src/i18n/locales/en.ts`、`zh.ts` 都有。
 - 类型：问题
 - 严重程度：中
 - 体量：每次续跑 55 字符前缀加评估器理由；`/goal` 设定时 `<command-name>/goal</command-name>…<local-command-stdout>Goal set: …</local-command-stdout>` 一次。
