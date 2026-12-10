@@ -282,6 +282,41 @@ describe('interpretTranscript', () => {
     ])
   })
 
+  it('shows the evaluator reason when /goal reaches the continuation limit', () => {
+    const items = interpretTranscript([
+      {
+        id: 'goal-command',
+        type: 'system',
+        timestamp: '2026-04-06T00:00:00.000Z',
+        content: '<command-name>/goal</command-name>\n<command-args>ship the smoke test</command-args>',
+      },
+      {
+        id: 'goal-output',
+        type: 'system',
+        timestamp: '2026-04-06T00:00:01.000Z',
+        content: '<local-command-stdout>Goal set: ship the smoke test</local-command-stdout>',
+      },
+      {
+        id: 'goal-limit',
+        type: 'system',
+        timestamp: '2026-04-06T00:00:02.000Z',
+        content: '<local-command-stdout>Continued 10 times in a row; the evaluator says this is still missing: 2 tests still failing</local-command-stdout>',
+      },
+    ])
+
+    expect(items).toMatchObject([
+      { id: 'goal-command', type: 'user_text', content: '/goal ship the smoke test' },
+      { id: 'goal-output', type: 'goal_event', action: 'created', objective: 'ship the smoke test' },
+      {
+        id: 'goal-limit',
+        type: 'goal_event',
+        action: 'limit_reached',
+        continuations: '10',
+        message: '2 tests still failing',
+      },
+    ])
+  })
+
   it('merges consecutive text blocks of one assistant message', () => {
     const items = interpretTranscript([
       {

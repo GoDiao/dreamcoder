@@ -136,9 +136,7 @@ export function goalContinuationText(
   if (done >= MAX_GOAL_CONTINUATIONS) return null
   const current = done + 1
   const objective = goalObjectiveFromHookCommand(blockingError.command) ?? ''
-  const missing = blockingError.blockingError.startsWith(PROMPT_HOOK_UNMET_PREFIX)
-    ? blockingError.blockingError.slice(PROMPT_HOOK_UNMET_PREFIX.length)
-    : blockingError.blockingError
+  const missing = evaluatorMissingText(blockingError)
   const next =
     current === MAX_GOAL_CONTINUATIONS
       ? 'This is the last automatic continuation for this message: finish what you can, then report what is done and what is still missing.'
@@ -149,6 +147,10 @@ export function goalContinuationText(
     `What the evaluator says is still missing: ${missing}`,
     next,
   ].join('\n')
+}
+
+export function goalLimitReachedText(blockingError: HookBlockingError): string {
+  return `${goalLimitOutputPrefix()}${evaluatorMissingText(blockingError)}`
 }
 
 export function isGoalLocalCommandOutputContent(content: string): boolean {
@@ -250,8 +252,19 @@ function looksLikeGoalStatusOutput(output: string): boolean {
     trimmed.startsWith('Goal cleared:') ||
     trimmed === 'Goal cleared.' ||
     trimmed === 'Goal marked complete.' ||
-    trimmed === 'No active goal.'
+    trimmed === 'No active goal.' ||
+    trimmed.startsWith(goalLimitOutputPrefix())
   )
+}
+
+function goalLimitOutputPrefix(): string {
+  return `Continued ${MAX_GOAL_CONTINUATIONS} times in a row; the evaluator says this is still missing: `
+}
+
+function evaluatorMissingText(blockingError: HookBlockingError): string {
+  return blockingError.blockingError.startsWith(PROMPT_HOOK_UNMET_PREFIX)
+    ? blockingError.blockingError.slice(PROMPT_HOOK_UNMET_PREFIX.length)
+    : blockingError.blockingError
 }
 
 function readXmlTag(text: string, tag: string): string | null {
