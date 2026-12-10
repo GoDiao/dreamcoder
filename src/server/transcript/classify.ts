@@ -33,6 +33,7 @@ export const AGENT_LIFECYCLE_TYPES = new Set([
 
 export type GoalEventAction =
   | 'created'
+  | 'limit_reached'
   | 'replaced'
   | 'status'
   | 'paused'
@@ -200,6 +201,8 @@ export function isCompactCommandOutput(output: string): boolean {
   return /^Compacted(?:\s|$)/.test(output.trim())
 }
 
+const GOAL_LIMIT_OUTPUT = /^Continued (\d+) times in a row; the evaluator says this is still missing:\s*([\s\S]*)$/
+
 export function isGoalCommandOutput(output: string): boolean {
   const trimmed = output.trim()
   return (
@@ -207,7 +210,8 @@ export function isGoalCommandOutput(output: string): boolean {
     trimmed.startsWith('Goal cleared:') ||
     trimmed === 'Goal cleared.' ||
     trimmed === 'Goal marked complete.' ||
-    trimmed === 'No active goal.'
+    trimmed === 'No active goal.' ||
+    GOAL_LIMIT_OUTPUT.test(trimmed)
   )
 }
 
@@ -229,6 +233,15 @@ export function parseGoalEvent(output: string, command?: LocalCommand | null): G
   }
   if (trimmed === 'No active goal.') {
     return { action: 'message', message: trimmed }
+  }
+
+  const limitReached = trimmed.match(GOAL_LIMIT_OUTPUT)
+  if (limitReached) {
+    return {
+      action: 'limit_reached',
+      continuations: limitReached[1],
+      message: limitReached[2]!.trim() || undefined,
+    }
   }
 
   if (trimmed.startsWith('Goal set:')) {

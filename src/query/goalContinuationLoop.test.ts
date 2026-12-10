@@ -17,6 +17,9 @@ const goalBlockingError = {
 }
 
 function textOf(message: Message): string {
+  if (message.type === 'system') {
+    return 'content' in message && typeof message.content === 'string' ? message.content : ''
+  }
   if (message.type !== 'user') return ''
   const content = message.message.content
   return typeof content === 'string' ? content : content.map(block => ('text' in block ? block.text : '')).join('')
@@ -85,15 +88,20 @@ describe('/goal continuations in the query loop', () => {
     })
 
     const continuations: string[] = []
+    const limitReasons: string[] = []
     for await (const message of engine.submitMessage('make the tests pass')) {
       const text = textOf(message as Message)
       const match = text.match(/^Automatic \/goal continuation \((\d+) of 10\)/)
       if (match) continuations.push(match[1]!)
+      if (text.includes('Continued 10 times in a row')) limitReasons.push(text)
     }
 
     expect(compactCalls).toBeGreaterThan(4)
     expect(continuations).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
     expect(modelCalls).toBe(11)
+    expect(limitReasons).toEqual([
+      '<local-command-stdout>Continued 10 times in a row; the evaluator says this is still missing: tests still failing</local-command-stdout>',
+    ])
   })
   test('a goal blocked on the user ends the turn and stays active', async () => {
     let modelCalls = 0

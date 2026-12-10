@@ -1414,6 +1414,8 @@ export const en = {
   'chat.goalEvent.statusValue': 'Status: {value}',
   'chat.goalEvent.budget': 'Budget: {value}',
   'chat.goalEvent.continuations': 'Continuations: {value}',
+  'chat.goalEvent.limitReached': 'Goal continuation limit reached',
+  'chat.goalEvent.limitReason': 'The evaluator says this is still missing: {value}',
   'chat.compactSummary.compacting': 'Compacting context',
   'chat.compactSummary.title': 'Context compacted',
   'chat.compactSummary.autoTitle': 'Context automatically compacted',
