@@ -29,8 +29,8 @@ describe('waiting for a background task', () => {
       { task_id: 'task-1', block: true, timeout: 5000 } as never,
       contextWithRunningTask(controller),
       (async () => ({ behavior: 'allow' })) as never,
-      undefined,
-      undefined,
+      undefined as never,
+      undefined as never,
     )
 
     await expect(call).rejects.toThrow(
