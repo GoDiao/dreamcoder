@@ -192,6 +192,8 @@ export function withMemoryCorrectionHint(message: string): string {
 export const INTERRUPT_MESSAGE = '[Request interrupted by user]'
 export const INTERRUPT_MESSAGE_FOR_TOOL_USE =
   '[Request interrupted by user for tool use]'
+export const INTERRUPTED_TOOL_RESULT_NOTE =
+  'It may have partly run before it was stopped: check the current state before running it again.'
 export const CANCEL_MESSAGE =
   "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
 export const REJECT_MESSAGE =
