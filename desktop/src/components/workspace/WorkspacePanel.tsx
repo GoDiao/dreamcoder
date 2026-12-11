@@ -44,7 +44,7 @@ import { useWorkspaceChatContextStore } from '../../stores/workspaceChatContextS
 import { TerminalSettings } from '../../pages/TerminalSettings'
 import { ArtifactsView } from './ArtifactsView'
 import { BrowserView } from './BrowserView'
-import { UiPageFrame } from '../chat/UiPageFrame'
+import { UiPageTabView } from './UiPageTabView'
 import { SessionConversation } from '../chat/SessionConversation'
 import { RenameSessionDialog } from '../layout/RenameSessionDialog'
 import { closeSideChat, detachSideChat, useStartSideChat } from '../../lib/sideChats'
@@ -1015,14 +1015,6 @@ function FileTabView({ sessionId, path }: { sessionId: string; path: string }) {
     void ensurePreview(sessionId, path, 'file')
   }, [ensurePreview, path, sessionId])
   return <PreviewBody sessionId={sessionId} path={path} kind="file" fill />
-}
-
-function UiPageTabView({ sessionId, tab }: { sessionId: string; tab: Extract<WorkspaceTab, { kind: 'uiPage' }> }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-auto">
-      <UiPageFrame sessionId={sessionId} pageId={tab.pageId} revision={tab.revision} title={tab.title} maxHeight={Infinity} />
-    </div>
-  )
 }
 
 function TerminalTabView({
