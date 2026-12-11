@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { PROMPT_HOOK_UNMET_PREFIX } from '../utils/hooks/execPromptHook.js'
-import { clearThreadGoalHook, getThreadGoal, goalContinuationText, MAX_GOAL_CONTINUATIONS, setThreadGoalHook } from './goalState.js'
+import {
+  clearThreadGoalHook,
+  getThreadGoal,
+  goalContinuationText,
+  goalLimitReachedText,
+  MAX_GOAL_CONTINUATIONS,
+  setThreadGoalHook,
+} from './goalState.js'
 
 const blockingError = {
   blockingError: `${PROMPT_HOOK_UNMET_PREFIX}2 tests still failing`,
@@ -32,6 +39,13 @@ describe('/goal continuation message', () => {
   test('after the limit the turn is allowed to end', () => {
     expect(MAX_GOAL_CONTINUATIONS).toBe(10)
     expect(goalContinuationText(blockingError, MAX_GOAL_CONTINUATIONS)).toBeNull()
+  })
+
+  test('at the limit it reports the evaluator reason as a goal event', () => {
+    expect(goalLimitReachedText(blockingError)).toBe(
+      'Continued 10 times in a row; the evaluator says this is still missing: 2 tests still failing',
+    )
+    expect(goalLimitReachedText(blockingError)).not.toContain(PROMPT_HOOK_UNMET_PREFIX)
   })
 
   test('the evaluator is told to answer blocked when the agent needs the user', () => {

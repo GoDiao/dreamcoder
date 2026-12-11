@@ -460,6 +460,31 @@ describe('MessageList nested tool calls', () => {
     expect(screen.getByText('Budget: 0 / unlimited tokens')).toBeTruthy()
   })
 
+  it('shows the evaluator reason when the goal continuation limit is reached', () => {
+    useChatStore.setState({
+      sessions: {
+        [ACTIVE_TAB]: makeSessionState({
+          messages: [{
+            id: 'goal-limit',
+            type: 'goal_event',
+            action: 'limit_reached',
+            status: 'active',
+            objective: 'ship the smoke test',
+            continuations: '10',
+            message: '2 tests still failing',
+            timestamp: 1,
+          }],
+        }),
+      },
+    })
+
+    render(<MessageList sessionId={ACTIVE_TAB} />)
+
+    expect(screen.getByText('Goal continuation limit reached')).toBeTruthy()
+    expect(screen.getByText('The evaluator says this is still missing: 2 tests still failing')).toBeTruthy()
+    expect(screen.getByText('Continuations: 10')).toBeTruthy()
+  })
+
   it('renders non-agent background progress inline in the transcript', () => {
     useChatStore.setState({
       sessions: {
