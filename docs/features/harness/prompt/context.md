@@ -239,6 +239,7 @@
 
 ### T-CTX-14 `MEMORY.md` 的「25 000 字节」上限实际按 UTF-16 字符数算，模型只被告知 200 行上限
 
+- 状态：已修复（#322）：上限按 UTF-8 字节比较与截断（`Buffer.byteLength`，截断回退到前一个换行且不切断多字节字符），记忆说明同时写出 200 行与 25 000 字节两个上限。
 - 类型：问题
 - 严重程度：低
 - 体量：中文索引最多约 25 000 字（UTF-8 约 75 KB），每个请求
@@ -314,7 +315,7 @@
 需要修正：
 
 - prompt.md Q6 与 request-cache.md Q2「gitStatus 与 userContext 会话内只算一次」「会话中途修改 CLAUDE.md 直到压缩才送达」：准确说法是「每个 CLI 进程算一次」。桌面端在运行时选择（含 effort）变化和进出 bypass 模式时重启 CLI，重启后全部重算（T-CTX-06）；另外压缩后 userContext 重算，git 状态不重算（T-CTX-13）。
-- prompt.md Q5 表「MEMORY.md 索引 200 行 / 25 000 字节」：DreamCoder 实际按 UTF-16 字符数比较（`src/memdir/memdir.ts:61`），与 ZCode 一样是字符（T-CTX-14）。
+- prompt.md Q5 表「MEMORY.md 索引 200 行 / 25 000 字节」：本报告撰写时 DreamCoder 按 UTF-16 字符数比较，与 ZCode 一样是字符；已按 T-CTX-14 改为 UTF-8 字节（`src/memdir/memdir.ts:78`，#322）。
 - prompt.md Q1「第一条 user 消息固定包装约 250 字符」：实测外层包装 290 字符（不含 CLAUDE.md 内容与日期），CLAUDE.md 前言另有 193 字符。
 - prompt.md Q6「读取子目录文件时可能通过 `nested_memory` 附件补发该目录的 CLAUDE.md」：成立，但只由 Read 工具触发（`src/tools/FileReadTool/FileReadTool.ts:846,868,1036`），且进程内去重，CLI 重启后会重发。
 
