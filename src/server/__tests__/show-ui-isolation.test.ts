@@ -61,6 +61,114 @@ async function connectCdp(url: string): Promise<Cdp> {
   }
 }
 
+function parseDevToolsActivePort(raw: string): string | null {
+  const lines = raw.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (lines.length < 2) return null
+  const port = Number.parseInt(lines[0]!, 10)
+  const wsPath = lines[1]!
+  if (!Number.isInteger(port) || port <= 0 || port > 65535 || !wsPath.startsWith('/')) {
+    return null
+  }
+  return `ws://127.0.0.1:${port}${wsPath}`
+}
+
+async function terminateChildProcess(child: ChildProcess): Promise<void> {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+  const exited = new Promise<void>((resolve) => {
+    child.once('exit', () => resolve())
+  })
+  if (!child.kill('SIGTERM')) return
+  const forceKillTimer = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL')
+    }
+  }, 2000)
+  forceKillTimer.unref?.()
+  try {
+    await exited
+  } finally {
+    clearTimeout(forceKillTimer)
+  }
+}
+
+async function waitForDevToolsEndpoint(
+  child: ChildProcess,
+  userDataDir: string,
+  timeoutMs = 20000,
+): Promise<string> {
+  const portFile = path.join(userDataDir, 'DevToolsActivePort')
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let buffer = ''
+      let settled = false
+      let polling = false
+
+      const cleanup = () => {
+        clearTimeout(timer)
+        clearInterval(pollTimer)
+        child.stderr?.off('data', onStderr)
+        child.off('error', onError)
+        child.off('exit', onExit)
+      }
+
+      const finish = (endpoint: string) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve(endpoint)
+      }
+
+      const fail = (error: Error) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(error)
+      }
+
+      const onStderr = (chunk: Buffer | string) => {
+        buffer += String(chunk)
+        const match = /DevTools listening on (ws:\/\/\S+)/.exec(buffer)
+        if (match) finish(match[1]!)
+      }
+
+      const onError = (error: Error) => {
+        fail(new Error(`browser failed to spawn: ${error.message}`))
+      }
+
+      const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+        fail(new Error(`browser exited with code ${code} and signal ${signal}; stderr: ${JSON.stringify(buffer)}`))
+      }
+
+      const checkPortFile = () => {
+        if (settled || polling) return
+        polling = true
+        void fs.readFile(portFile, 'utf-8')
+          .then((raw) => {
+            const endpoint = parseDevToolsActivePort(raw)
+            if (endpoint) finish(endpoint)
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            polling = false
+          })
+      }
+
+      const timer = setTimeout(() => {
+        fail(new Error(`browser did not start; stderr: ${JSON.stringify(buffer)}`))
+      }, timeoutMs)
+      const pollTimer = setInterval(checkPortFile, 50)
+
+      child.stderr?.on('data', onStderr)
+      child.on('error', onError)
+      child.on('exit', onExit)
+      checkPortFile()
+    })
+  } catch (error) {
+    await terminateChildProcess(child)
+    throw error
+  }
+}
+
 async function launchBrowser(userDataDir: string): Promise<{ process: ChildProcess; endpoint: string }> {
   const child = spawn(browserPath!, [
     '--headless=new',
@@ -71,20 +179,7 @@ async function launchBrowser(userDataDir: string): Promise<{ process: ChildProce
     '--disable-gpu',
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
-  const endpoint = await new Promise<string>((resolve, reject) => {
-    let buffer = ''
-    const timer = setTimeout(() => reject(new Error(`browser did not start; stderr: ${JSON.stringify(buffer)}`)), 20000)
-    child.stderr!.on('data', (chunk) => {
-      buffer += String(chunk)
-      const match = /DevTools listening on (ws:\/\/\S+)/.exec(buffer)
-      if (match) {
-        clearTimeout(timer)
-        resolve(match[1]!)
-      }
-    })
-    child.on('error', (error) => reject(new Error(`browser failed to spawn: ${error.message}`)))
-    child.on('exit', (code, signal) => reject(new Error(`browser exited with code ${code} and signal ${signal}; stderr: ${JSON.stringify(buffer)}`)))
-  })
+  const endpoint = await waitForDevToolsEndpoint(child, userDataDir)
   return { process: child, endpoint }
 }
 
@@ -184,6 +279,7 @@ describe('page frame isolation in a real browser', () => {
   let beacon: ReturnType<typeof Bun.serve>
   let browser: { process: ChildProcess; endpoint: string } | null = null
   let cdp: Cdp | null = null
+  let sessionDirSpy: ReturnType<typeof spyOn> | null = null
   let pageId = ''
   let htmlPageId = ''
   let probeHtml = ''
@@ -222,7 +318,7 @@ describe('page frame isolation in a real browser', () => {
         },
       }],
     })).pageId
-    spyOn(sessionService, 'getSessionDataDir').mockResolvedValue(workDir)
+    sessionDirSpy = spyOn(sessionService, 'getSessionDataDir').mockResolvedValue(workDir)
     app = Bun.serve({
       port: 0,
       hostname: '127.0.0.1',
@@ -247,10 +343,11 @@ describe('page frame isolation in a real browser', () => {
   }, 60000)
 
   afterAll(async () => {
+    sessionDirSpy?.mockRestore()
     if (previousDistDir === undefined) delete process.env.CLAUDE_H5_DIST_DIR
     else process.env.CLAUDE_H5_DIST_DIR = previousDistDir
     cdp?.close()
-    browser?.process.kill()
+    if (browser) await terminateChildProcess(browser.process)
     beacon?.stop(true)
     app?.stop(true)
     if (workDir) await fs.rm(workDir, { recursive: true, force: true })
@@ -332,4 +429,41 @@ describe('page frame isolation in a real browser', () => {
     expect(height).toBeGreaterThanOrEqual(420)
     expect(beaconHits).toEqual([])
   }, 30000)
+})
+
+describe('browser launcher helpers', () => {
+  it('parses valid DevToolsActivePort contents and ignores incomplete files', () => {
+    expect(parseDevToolsActivePort('41239\n/devtools/browser/abc-123\n')).toBe('ws://127.0.0.1:41239/devtools/browser/abc-123')
+    expect(parseDevToolsActivePort('41239\r\n/devtools/browser/abc-123\r\n')).toBe('ws://127.0.0.1:41239/devtools/browser/abc-123')
+    expect(parseDevToolsActivePort('41239\n')).toBeNull()
+    expect(parseDevToolsActivePort('not-a-port\n/devtools/browser/abc-123')).toBeNull()
+    expect(parseDevToolsActivePort('41239\nno-leading-slash')).toBeNull()
+  })
+
+  it('reads DevToolsActivePort when stderr is silent and kills the child on timeout', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'show-ui-launcher-'))
+    const silentChild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    const hangingChild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    try {
+      const endpointPromise = waitForDevToolsEndpoint(silentChild, tempDir, 5000)
+      await fs.writeFile(path.join(tempDir, 'DevToolsActivePort'), '45123\n/devtools/browser/test-id\n')
+      await expect(endpointPromise).resolves.toBe('ws://127.0.0.1:45123/devtools/browser/test-id')
+
+      const emptyDir = await fs.mkdtemp(path.join(os.tmpdir(), 'show-ui-launcher-timeout-'))
+      try {
+        await expect(waitForDevToolsEndpoint(hangingChild, emptyDir, 150)).rejects.toThrow('browser did not start')
+        expect(hangingChild.exitCode !== null || hangingChild.signalCode !== null).toBe(true)
+      } finally {
+        await fs.rm(emptyDir, { recursive: true, force: true })
+      }
+    } finally {
+      await terminateChildProcess(silentChild)
+      await terminateChildProcess(hangingChild)
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
+  })
 })
