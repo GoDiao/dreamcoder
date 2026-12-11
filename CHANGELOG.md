@@ -33,7 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
-- **The agent is no longer told that old tool results will be cleared when nothing clears them.** `summarize_tool_results`, which also pushed the model to restate tool output it had just read and fought the brevity rules, now ships under the same condition as the result-clearing section it describes: builds whose cached microcompact actually clears old results. External builds no longer send it (#278, T-SYS-08). Thanks @iruzen-dono.
+- **The agent is no longer told that old tool results will be cleared later.** That `summarize_tool_results` sentence also pushed the model to restate tool output it had just read, which fought the brevity rules, and it described builds whose cached microcompact clears old results — builds that do not exist, because #304 deleted that implementation and desktop builds pass no features. The section, its constant and its registration are removed, as the `frc` section was in #304 (#330). Thanks @iruzen-dono.
 
 - **The memory index limit counts UTF-8 bytes, not characters.** A Chinese `MEMORY.md` index that fits the 200-line cap and stays under 25,000 characters but exceeds 25,000 bytes was loaded whole; it is now truncated at the byte budget, and the instructions the model sees name both the 200-line and 25,000-byte limits (#322). Thanks @iruzen-dono.
 - **An @-mentioned file that Read cannot return now arrives as one reminder block instead of two nested ones.** The empty-file and shorter-than-the-offset warnings are plain text now, so a file attached with @ or restored after compaction reaches the model inside a single `<system-reminder>` instead of a reminder inside another one (#313). Thanks @iruzen-dono.

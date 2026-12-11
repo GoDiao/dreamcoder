@@ -194,7 +194,7 @@
 
 ### T-SYS-08 `summarize_tool_results` 段说旧工具结果会被清除，本场景不会；它还与「简短」冲突
 
-- 状态：已修复（#330）：`SUMMARIZE_TOOL_RESULTS_SECTION` 改由 `feature('CACHED_MICROCOMPACT')` 控制，与原来的 `frc` 段同一条件；外部构建（`feature()` 全 false）不再发出，只有缓存 microcompact 会清除旧结果的构建保留这句。文字未改，与 `# Output efficiency` 的冲突在这一场景随之消失。
+- 状态：已删除该段（#330）：`SUMMARIZE_TOOL_RESULTS_SECTION`、它的段注册和 `getSummarizeToolResultsSection` 一并删掉，与 #304 删掉 `frc` 段的做法一致。`feature('CACHED_MICROCOMPACT')` 在任何发布构建里都是 false（#304 删掉了缓存 microcompact 的实现，`desktop/scripts/build-sidecars.ts` 又不传 features），所以没有哪个构建会保留这句；与 `# Output efficiency` 的冲突在这一场景随之消失。
 - 类型：问题
 - 严重程度：低
 - 体量：157 字符，每个请求。

@@ -3,7 +3,6 @@ import {
   getSimpleDoingTasksSection,
   getSimpleSystemSection,
   getSimpleToneAndStyleSection,
-  getSummarizeToolResultsSection,
   getSystemPrompt,
 } from './prompts.js'
 import { clearSystemPromptSectionState } from '../bootstrap/state.js'
@@ -40,10 +39,5 @@ describe('system prompt text for DreamCoder', () => {
       else process.env.ANTHROPIC_API_KEY = previousKey
       clearSystemPromptSectionState()
     }
-  }, 30000)
-
-  test('the section stays for builds whose cached microcompact clears old results', () => {
-    expect(getSummarizeToolResultsSection(false)).toBeNull()
-    expect(getSummarizeToolResultsSection(true)).toContain('original tool result may be cleared later')
   })
 })

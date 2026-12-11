@@ -363,10 +363,6 @@ export async function getSystemPrompt(
       'MCP servers connect/disconnect between turns',
     ),
     systemPromptSection('scratchpad', () => getScratchpadInstructions()),
-    systemPromptSection(
-      'summarize_tool_results',
-      () => getSummarizeToolResultsSection(isCachedMicrocompactEnabled()),
-    ),
     ...(feature('TOKEN_BUDGET')
       ? [
           // Cached unconditionally — the "When the user specifies..." phrasing
@@ -608,19 +604,6 @@ Use this directory for ALL temporary file needs:
 Only use \`/tmp\` if the user explicitly requests it.
 
 The scratchpad directory is session-specific, isolated from the user's project, and can be used freely without permission prompts.`
-}
-
-const SUMMARIZE_TOOL_RESULTS_SECTION = `When working with tool results, write down any important information you might need later in your response, as the original tool result may be cleared later.`
-
-function isCachedMicrocompactEnabled(): boolean {
-  if (feature('CACHED_MICROCOMPACT')) return true
-  return false
-}
-
-export function getSummarizeToolResultsSection(
-  cachedMicrocompactEnabled: boolean,
-): string | null {
-  return cachedMicrocompactEnabled ? SUMMARIZE_TOOL_RESULTS_SECTION : null
 }
 
 function getBriefSection(): string | null {
