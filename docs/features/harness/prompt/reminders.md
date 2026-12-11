@@ -252,6 +252,7 @@
 
 ### T-INJ-15 system-reminder 嵌套：@ 引用文件里的条款和空文件警告被外层 system-reminder 再包一次
 
+- 状态：已修复（#313）：Read 的两条警告（空文件、offset 越界）不再自带 `<system-reminder>`，改为纯文本（`src/tools/FileReadTool/FileReadTool.ts:719-720`），由调用方包装。直接调用 Read 时结果是纯文本警告；作为 @ 引用或压缩恢复渲染时得到单个块 `<system-reminder>\nResult of calling the Read tool:\nWarning: …\n</system-reminder>`。条款已随 T-INJ-01 删除。T-INJ-15 之外仍有三处会嵌套，未在本 PR 处理：被截断的 @ 文件提示（#299）、读到的记忆文件过旧提示（`memoryFreshnessNote`）、异步 Stop hook 的阻塞错误（先被包一次，再被 `A background agent completed a task:` 前缀包一次）。
 - 类型：问题
 - 严重程度：低
 - 体量：每处多 37 字符包装
