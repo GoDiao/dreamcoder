@@ -28,7 +28,7 @@ describe('waiting for a background task', () => {
     const call = TaskOutputTool.call(
       { task_id: 'task-1', block: true, timeout: 5000 } as never,
       contextWithRunningTask(controller),
-      undefined,
+      (async () => ({ behavior: 'allow' })) as never,
       undefined,
       undefined,
     )
