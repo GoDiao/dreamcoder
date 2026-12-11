@@ -1,6 +1,10 @@
 import type { QuerySource } from '../../constants/querySource.js'
 import { clearSystemPromptSections } from '../../constants/systemPromptSections.js'
-import { getUserContext } from '../../context.js'
+import {
+  getGitStatus,
+  getSystemContext,
+  getUserContext,
+} from '../../context.js'
 import { clearSpeculativeChecks } from '../../tools/BashTool/bashPermissions.js'
 import { clearClassifierApprovals } from '../../utils/classifierApprovals.js'
 import { resetGetMemoryFilesCache } from '../../utils/claudemd.js'
@@ -46,6 +50,9 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
     // clear so all compaction paths behave consistently.
     getUserContext.cache.clear?.()
     resetGetMemoryFilesCache('compact')
+
+    getSystemContext.cache.clear?.()
+    getGitStatus.cache.clear?.()
   }
   clearSystemPromptSections()
   clearClassifierApprovals()
