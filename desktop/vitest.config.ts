@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
+      '@protocol': path.resolve(__dirname, '../src/server/ws/protocol.ts'),
     },
   },
   test: {

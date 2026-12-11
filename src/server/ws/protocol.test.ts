@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { extractAtMentionedFiles, parseAtMentionedFileLines } from '../../utils/attachments.js'
-import { formatAttachmentMention } from './attachmentMentions.js'
+import { formatAttachmentMention } from './protocol.js'
 
 describe('formatAttachmentMention', () => {
   test('the mention the server writes is read back with its range', () => {

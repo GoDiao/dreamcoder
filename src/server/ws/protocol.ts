@@ -1,7 +1,8 @@
 /**
  * The WebSocket protocol between the server and the desktop. The desktop
- * imports this file type-only (`@protocol`), so it must not import anything
- * that needs Node or the SDK.
+ * imports this file through the `@protocol` alias, both types and a few
+ * shared runtime helpers, so it must not import anything that needs Node or
+ * the SDK.
  */
 import type { BackgroundTaskEvent, TaskNotification, TaskUsage } from '../transcript/classify.js'
 import type { TranscriptItem, UserMessageOrigin } from '../transcript/items.js'
@@ -91,6 +92,23 @@ export type AttachmentRef = {
   lineEnd?: number
   note?: string
   quote?: string
+}
+
+/** An attachment's path and selected line range, as the @-mention text carries them. */
+export type AttachmentLocation = Pick<AttachmentRef, 'lineStart' | 'lineEnd'> & {
+  path: string
+}
+
+/**
+ * Formats a file attachment as the @-mention the desktop prefixes to the message and the
+ * server writes to the transcript (`@"path"`, or `@"path#L10-12"` for a selection).
+ * Both sides must produce the same text or rewinding to the prompt no longer matches it.
+ */
+export function formatAttachmentMention(attachment: AttachmentLocation): string {
+  const { path, lineStart, lineEnd } = attachment
+  if (!lineStart) return `@"${path}"`
+  const range = lineEnd && lineEnd !== lineStart ? `#L${lineStart}-${lineEnd}` : `#L${lineStart}`
+  return `@"${path}${range}"`
 }
 
 /** Transcript items the server recognizes in a live conversation and sends as they are. */

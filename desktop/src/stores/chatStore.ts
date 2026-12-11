@@ -16,7 +16,7 @@ import { notifyDesktop } from '../lib/desktopNotifications'
 import { t } from '../i18n'
 import { deriveSessionTitle, isPlaceholderSessionTitle } from '../lib/sessionTitle'
 import type { ComposerAttachment } from '../lib/composerAttachments'
-import { formatAttachmentMention } from '../../../src/server/services/attachmentMentions'
+import { formatAttachmentMention } from '@protocol'
 import { isEffortLevel, type PermissionMode } from '../types/settings'
 import type { RuntimeSelection } from '../types/runtime'
 import type {

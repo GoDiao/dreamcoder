@@ -31,8 +31,7 @@ import { SESSION_LINKS_ENABLED_ENV } from '../../tools/StartSessionTool/constant
 import { ARTIFACT_EDIT_LOCKS_ENV } from '../../utils/artifactEditLock.js'
 import type { SessionReport, UserMessageOrigin } from '../../entrypoints/sdk/coreSchemas.js'
 import { errorMessage } from '../../utils/errors.js'
-import { formatAttachmentMention } from './attachmentMentions.js'
-import type { AttachmentRef } from '../ws/protocol.js'
+import { formatAttachmentMention, type AttachmentRef } from '../ws/protocol.js'
 
 const MAX_CAPTURED_PROCESS_LINES = 80
 const MAX_CAPTURED_SDK_MESSAGES = 40
@@ -1434,10 +1433,10 @@ export class ConversationService {
     )
     fs.mkdirSync(uploadDir, { recursive: true })
 
-    const savedPaths: string[] = []
+    const mentions: string[] = []
     for (const attachment of attachments) {
       if (attachment.path) {
-        savedPaths.push(
+        mentions.push(
           formatAttachmentMention({
             path: attachment.path,
             lineStart: attachment.lineStart,
@@ -1456,14 +1455,14 @@ export class ConversationService {
       const fileName = this.sanitizeAttachmentName(attachment.name, attachment.type, ext)
       const outPath = path.join(uploadDir, `${crypto.randomUUID()}-${fileName}`)
       fs.writeFileSync(outPath, payload)
-      savedPaths.push(formatAttachmentMention({ path: outPath }))
+      mentions.push(formatAttachmentMention({ path: outPath }))
     }
 
-    if (savedPaths.length === 0) {
+    if (mentions.length === 0) {
       return ''
     }
 
-    return savedPaths.join(' ') + ' '
+    return mentions.join(' ') + ' '
   }
 
   private parseAttachmentData(data: string): Buffer | null {
