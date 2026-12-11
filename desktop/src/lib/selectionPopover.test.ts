@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getSelectionAnchor, useQuoteSelection } from './selectionPopover'
+import { getSelectionAnchor, isPointInRange, readComposedRange, useQuoteSelection } from './selectionPopover'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -81,5 +81,59 @@ describe('quote selection', () => {
     act(() => { outside.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })) })
     expect(result.current.selection).toBeNull()
     outside.remove()
+  })
+})
+
+describe('isPointInRange', () => {
+  it('matches points inside any visible client rect and rejects points outside', () => {
+    const range = document.createRange()
+    Object.assign(range, {
+      getClientRects: () => [new DOMRect(100, 50, 80, 20), new DOMRect(40, 72, 120, 20)],
+      getBoundingClientRect: () => new DOMRect(40, 50, 140, 42),
+    })
+    expect(isPointInRange(range, { clientX: 120, clientY: 60 })).toBe(true)
+    expect(isPointInRange(range, { clientX: 60, clientY: 80 })).toBe(true)
+    expect(isPointInRange(range, { clientX: 50, clientY: 60 })).toBe(false)
+    expect(isPointInRange(range, { clientX: 250, clientY: 60 })).toBe(false)
+  })
+
+  it('falls back to bounding rect when client rects are empty', () => {
+    const range = document.createRange()
+    Object.assign(range, {
+      getClientRects: () => [],
+      getBoundingClientRect: () => new DOMRect(10, 20, 50, 16),
+    })
+    expect(isPointInRange(range, { clientX: 30, clientY: 28 })).toBe(true)
+    expect(isPointInRange(range, { clientX: 70, clientY: 28 })).toBe(false)
+  })
+})
+
+describe('readComposedRange', () => {
+  it('reads a composed range inside a diffs-container shadow root', () => {
+    const root = document.createElement('div')
+    const host = document.createElement('diffs-container')
+    const shadow = host.attachShadow({ mode: 'open' })
+    const code = document.createElement('span')
+    code.textContent = 'const answer = 42'
+    shadow.append(code)
+    root.append(host)
+    document.body.append(root)
+
+    const textNode = code.firstChild!
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      rangeCount: 0,
+      getComposedRanges: () => [{
+        startContainer: textNode,
+        startOffset: 6,
+        endContainer: textNode,
+        endOffset: 12,
+        collapsed: false,
+      }],
+    } as unknown as Selection)
+
+    const range = readComposedRange(root)
+    expect(range?.toString()).toBe('answer')
+    root.remove()
   })
 })
