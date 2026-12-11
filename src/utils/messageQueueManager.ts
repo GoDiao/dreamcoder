@@ -2,6 +2,10 @@ import { feature } from 'bun:bundle'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
 import type { Permutations } from 'src/types/utils.js'
 import { getSessionId } from '../bootstrap/state.js'
+import {
+  TASK_NOTIFICATION_NOTICE,
+  TASK_NOTIFICATION_TAG,
+} from '../constants/xml.js'
 import type { AppState } from '../state/AppState.js'
 import type {
   QueueOperation,
@@ -134,13 +138,25 @@ export function enqueue(command: QueuedCommand): void {
   )
 }
 
+function withTaskNotificationNotice(
+  value: QueuedCommand['value'],
+): QueuedCommand['value'] {
+  const opening = `<${TASK_NOTIFICATION_TAG}>`
+  if (typeof value !== 'string' || !value.startsWith(opening)) return value
+  return `${opening}\n<notice>${TASK_NOTIFICATION_NOTICE}</notice>${value.slice(opening.length)}`
+}
+
 /**
  * Add a task notification to the queue.
  * Convenience wrapper that defaults priority to 'later' so user input
  * is never starved by system messages.
  */
 export function enqueuePendingNotification(command: QueuedCommand): void {
-  commandQueue.push({ ...command, priority: command.priority ?? 'later' })
+  commandQueue.push({
+    ...command,
+    value: withTaskNotificationNotice(command.value),
+    priority: command.priority ?? 'later',
+  })
   notifySubscribers()
   logOperation(
     'enqueue',
