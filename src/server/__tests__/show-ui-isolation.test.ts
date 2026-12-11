@@ -61,24 +61,6 @@ async function connectCdp(url: string): Promise<Cdp> {
   }
 }
 
-const BROWSER_LAUNCH_ARGS = [
-  '--headless=new',
-  '--remote-debugging-port=0',
-  '--remote-debugging-address=127.0.0.1',
-  '--no-first-run',
-  '--no-default-browser-check',
-  '--no-sandbox',
-  '--disable-setuid-sandbox',
-  '--disable-gpu',
-  '--disable-dev-shm-usage',
-  '--disable-extensions',
-  '--disable-background-networking',
-  '--disable-sync',
-  '--disable-crash-reporter',
-  '--disable-breakpad',
-  '--mute-audio',
-]
-
 function parseDevToolsActivePort(raw: string): string | null {
   const lines = raw.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   if (lines.length < 2) return null
@@ -95,17 +77,10 @@ async function terminateChildProcess(child: ChildProcess): Promise<void> {
   const exited = new Promise<void>((resolve) => {
     child.once('exit', () => resolve())
   })
-  try {
-    child.kill('SIGTERM')
-  } catch {
-    return
-  }
+  if (!child.kill('SIGTERM')) return
   const forceKillTimer = setTimeout(() => {
     if (child.exitCode === null && child.signalCode === null) {
-      try {
-        child.kill('SIGKILL')
-      } catch {
-      }
+      child.kill('SIGKILL')
     }
   }, 2000)
   forceKillTimer.unref?.()
@@ -196,8 +171,12 @@ async function waitForDevToolsEndpoint(
 
 async function launchBrowser(userDataDir: string): Promise<{ process: ChildProcess; endpoint: string }> {
   const child = spawn(browserPath!, [
-    ...BROWSER_LAUNCH_ARGS,
+    '--headless=new',
+    '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`,
+    '--no-first-run',
+    '--no-sandbox',
+    '--disable-gpu',
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
   const endpoint = await waitForDevToolsEndpoint(child, userDataDir)

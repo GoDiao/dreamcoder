@@ -132,13 +132,6 @@ function originFromUrl(value: string | null): string | null {
   }
 }
 
-export function formatServerStartErrorMessage(error: unknown, port: number): string {
-  const message = error instanceof Error && typeof error.message === 'string'
-    ? error.message.trim()
-    : ''
-  return message || `Failed to start server. Is port ${port} in use?`
-}
-
 export function startServer(port = PORT, host = HOST) {
   enableConfigs()
   diagnosticsService.installConsoleCapture()
@@ -410,7 +403,10 @@ export function startServer(port = PORT, host = HOST) {
       websocket: serverWebSocket,
     })
   } catch (error) {
-    throw new Error(formatServerStartErrorMessage(error, port), { cause: error })
+    const message = error instanceof Error && error.message
+      ? error.message
+      : `Failed to start server. Is port ${port} in use?`
+    throw new Error(message, { cause: error })
   }
 
   setServerEndpoint({ serverHost: localConnectHost, serverPort: server.port ?? port })

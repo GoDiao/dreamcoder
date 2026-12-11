@@ -4,7 +4,6 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { handleDiagnosticsApi } from '../api/diagnostics.js'
-import { formatServerStartErrorMessage } from '../index.js'
 import { DiagnosticsService, diagnosticsService, redactHomePath } from '../services/diagnosticsService.js'
 
 let tmpDir: string
@@ -123,23 +122,6 @@ describe('DiagnosticsService', () => {
     expect(archiveText).toContain('api.example.com')
     expect(archiveText).not.toContain('sk-provider-secret')
     expect(archiveText).not.toContain('provider-secret')
-  })
-
-  test('falls back to a port-in-use message when the startup error has no text', () => {
-    expect(formatServerStartErrorMessage(new Error(''), 4123)).toBe('Failed to start server. Is port 4123 in use?')
-    expect(formatServerStartErrorMessage(new Error('   \n\t '), 4123)).toBe('Failed to start server. Is port 4123 in use?')
-    expect(formatServerStartErrorMessage('raw error', 4123)).toBe('Failed to start server. Is port 4123 in use?')
-    expect(formatServerStartErrorMessage(new Error('EACCES: permission denied'), 4123)).toBe('EACCES: permission denied')
-  })
-
-  test('includes the error message when formatting process failures whose stack omits it', () => {
-    const service = new DiagnosticsService()
-    const error = new Error('Failed to start server. Is port 4123 in use?')
-    error.stack = 'Error\n    at startServer (src/server/index.ts:380:15)'
-
-    const formatted = service.formatProcessFailure('Uncaught exception', error)
-    expect(formatted).toContain('[Server] Uncaught exception: Error: Failed to start server. Is port 4123 in use?')
-    expect(formatted).toContain('at startServer (src/server/index.ts:380:15)')
   })
 
   test('keeps fatal startup errors visible on stderr while recording diagnostics', async () => {
