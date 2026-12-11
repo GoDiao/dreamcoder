@@ -320,6 +320,7 @@
 
 ### T-SYS-18 措辞与格式小错
 
+- 状态：已修复（#331）：环境列表的仓库行去掉数组包裹、表头行尾空格去掉；AskUserQuestion、Glob/Grep 与 Bash 补「tool」；完成任务始终指向 TaskUpdate；截断提示改为「using the Bash tool」；两个环境段合并为一个 `computeEnvInfo`，主会话与子 agent 同格式，子 agent 以 `worktreePath` 参数补上 worktree 那一行（主会话原句，含「Do NOT `cd` to the original repository root」）。
 - 类型：问题
 - 严重程度：低
 - 体量：各处十余到数十字符。
