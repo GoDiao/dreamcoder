@@ -51,12 +51,6 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
     getUserContext.cache.clear?.()
     resetGetMemoryFilesCache('compact')
 
-    // Same nested-memoization trap as getUserContext above: getSystemContext
-    // is a memoized outer layer wrapping the memoized getGitStatus(), so both
-    // have to go. Otherwise the post-compaction prompt keeps the git snapshot
-    // taken at the start of the conversation while the date, instruction files
-    // and the other system sections are recomputed — the model is then told
-    // about file changes that no longer match the workspace.
     getSystemContext.cache.clear?.()
     getGitStatus.cache.clear?.()
   }

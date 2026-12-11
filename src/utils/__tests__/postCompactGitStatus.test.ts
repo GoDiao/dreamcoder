@@ -4,8 +4,6 @@ import { runPostCompactCleanup } from '../../services/compact/postCompactCleanup
 import * as execFileNoThrowModule from '../execFileNoThrow.js'
 import * as gitModule from '../git.js'
 
-// getGitStatus() bails out under NODE_ENV === 'test'. These tests exercise the
-// real builder, so run it as a normal process and restore afterwards.
 const originalNodeEnv = process.env.NODE_ENV
 
 let branch = 'main'
@@ -51,6 +49,8 @@ afterAll(() => {
   for (const spy of [isGitSpy, branchSpy, defaultBranchSpy, gitExeSpy, execSpy]) {
     spy.mockRestore()
   }
+  getGitStatus.cache.clear?.()
+  getSystemContext.cache.clear?.()
 })
 
 describe('git status after compaction', () => {
