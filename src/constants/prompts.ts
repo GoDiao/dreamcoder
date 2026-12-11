@@ -198,8 +198,7 @@ export function getUsingYourToolsSection(enabledTools: Set<string>): string {
     enabledTools.has(n),
   )
   const taskCompletionToolName =
-    taskToolName === TASK_CREATE_TOOL_NAME &&
-    enabledTools.has(TASK_UPDATE_TOOL_NAME)
+    taskToolName === TASK_CREATE_TOOL_NAME
       ? TASK_UPDATE_TOOL_NAME
       : taskToolName
 
@@ -217,11 +216,11 @@ export function getUsingYourToolsSection(enabledTools: Set<string>): string {
           `To search for files use ${GLOB_TOOL_NAME} instead of find or ls`,
           `To search the content of files, use ${GREP_TOOL_NAME} instead of grep or rg`,
         ]),
-    `Reserve using the ${BASH_TOOL_NAME} exclusively for system commands and terminal operations that require shell execution. If you are unsure and there is a relevant dedicated tool, default to using the dedicated tool and only fallback on using the ${BASH_TOOL_NAME} tool for these if it is absolutely necessary.`,
+    `Reserve using the ${BASH_TOOL_NAME} tool exclusively for system commands and terminal operations that require shell execution. If you are unsure and there is a relevant dedicated tool, default to using the dedicated tool and only fallback on using the ${BASH_TOOL_NAME} tool for these if it is absolutely necessary.`,
   ]
 
   const items = [
-    `Do NOT use the ${BASH_TOOL_NAME} to run commands when a relevant dedicated tool is provided. Using dedicated tools allows the user to better understand and review your work. This is CRITICAL to assisting the user:`,
+    `Do NOT use the ${BASH_TOOL_NAME} tool to run commands when a relevant dedicated tool is provided. Using dedicated tools allows the user to better understand and review your work. This is CRITICAL to assisting the user:`,
     providedToolSubitems,
     taskToolName
       ? `Break down and manage your work with the ${taskToolName} tool. These tools are helpful for planning your work and helping the user track your progress. Mark each task as completed with the ${taskCompletionToolName} tool as soon as you are done with the task. Do not batch up multiple tasks before marking them as completed.`
@@ -347,7 +346,9 @@ export async function getSystemPrompt(
     ),
     systemPromptSection('memory', () => loadMemoryPrompt()),
     systemPromptSection('env_info_simple', () =>
-      computeSimpleEnvInfo(model, additionalWorkingDirectories),
+      computeEnvInfo(model, additionalWorkingDirectories, {
+        includeAppHostLine: true,
+      }),
     ),
     systemPromptSection('language', () =>
       getLanguageSection(settings.language),
@@ -441,55 +442,27 @@ The following MCP servers have provided instructions for how to use their tools 
 ${instructionBlocks}`
 }
 
+export type EnvironmentInfoOptions = {
+  worktreePath?: string
+  includeAppHostLine?: boolean
+}
+
 export async function computeEnvInfo(
   modelId: string,
   additionalWorkingDirectories?: string[],
-): Promise<string> {
-  const [isGit, unameSR] = await Promise.all([getIsGit(), getUnameSR()])
-
-  const modelDescription = getModelDescription(modelId)
-  const isWorktree = getCurrentWorktreeSession() !== null
-  const worktreeInfo = isWorktree ? 'Is a git worktree: Yes\n' : ''
-
-  const additionalDirsInfo =
-    additionalWorkingDirectories && additionalWorkingDirectories.length > 0
-      ? `Additional working directories: ${additionalWorkingDirectories.join(', ')}\n`
-      : ''
-
-  const cutoff = getKnowledgeCutoff(modelId)
-  const knowledgeCutoffMessage = cutoff
-    ? `\n\nAssistant knowledge cutoff is ${cutoff}.`
-    : ''
-
-  return `Here is useful information about the environment you are running in:
-<env>
-Working directory: ${getCwd()}
-Is a git repository: ${isGit}
-${worktreeInfo}${additionalDirsInfo}Platform: ${env.platform}
-${getShellInfoLine()}
-OS Version: ${unameSR}
-</env>
-${modelDescription}${knowledgeCutoffMessage}`
-}
-
-export async function computeSimpleEnvInfo(
-  modelId: string,
-  additionalWorkingDirectories?: string[],
+  options: EnvironmentInfoOptions = {},
 ): Promise<string> {
   const [isGit, unameSR] = await Promise.all([getIsGit(), getUnameSR()])
 
   const modelDescription = getModelDescription(modelId)
 
   const cutoff = getKnowledgeCutoff(modelId)
-  const knowledgeCutoffMessage = cutoff
-    ? `Assistant knowledge cutoff is ${cutoff}.`
-    : null
 
-  const cwd = getCwd()
-  const isWorktree = getCurrentWorktreeSession() !== null
+  const isWorktree =
+    options.worktreePath !== undefined || getCurrentWorktreeSession() !== null
 
   const envItems = [
-    `Primary working directory: ${cwd}`,
+    `Primary working directory: ${getCwd()}`,
     isWorktree
       ? `This is a git worktree — an isolated copy of the repository. Run all commands from this directory. Do NOT \`cd\` to the original repository root.`
       : null,
@@ -504,8 +477,8 @@ export async function computeSimpleEnvInfo(
     getShellInfoLine(),
     `OS Version: ${unameSR}`,
     modelDescription,
-    knowledgeCutoffMessage,
-    isDesktopHost()
+    cutoff ? `Assistant knowledge cutoff is ${cutoff}.` : null,
+    options.includeAppHostLine && isDesktopHost()
       ? `You are running in the DreamCoder app. The user reads your replies there, rendered as GitHub-flavored Markdown, and sees each tool call as its own card.`
       : null,
   ].filter(item => item !== null)
@@ -576,13 +549,16 @@ export async function enhanceSystemPromptWithEnvDetails(
   existingSystemPrompt: string[],
   model: string,
   additionalWorkingDirectories?: string[],
+  worktreePath?: string,
 ): Promise<string[]> {
   const notes = `Notes:
 - Agent threads always have their cwd reset between bash calls, as a result please only use absolute file paths.
 - In your final response, share file paths (always absolute, never relative) that are relevant to the task. Include code snippets only when the exact text is load-bearing (e.g., a bug you found, a function signature the caller asked for) — do not recap code you merely read.
 - For clear communication with the user the assistant MUST avoid using emojis.
 - Do not use a colon before tool calls. Text like "Let me read the file:" followed by a read tool call should just be "Let me read the file." with a period.`
-  const envInfo = await computeEnvInfo(model, additionalWorkingDirectories)
+  const envInfo = await computeEnvInfo(model, additionalWorkingDirectories, {
+    worktreePath,
+  })
   return [
     ...existingSystemPrompt,
     notes,
