@@ -33,8 +33,7 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
-- A background-task notification now says it is an automatic notice, not a message from the user, and needs no reply (#279, T-INJ-11). Thanks @iruzen-dono.
-
+- **A background-task notification now says it is an automatic notice, not a message from the user, and does not answer any question the agent asked the user.** The sentence is added inside the `<task-notification>` tag when the notification is queued, so both a new turn and a mid-turn insertion carry it (#315). Thanks @iruzen-dono.
 - **The memory index limit counts UTF-8 bytes, not characters.** A Chinese `MEMORY.md` index that fits the 200-line cap and stays under 25,000 characters but exceeds 25,000 bytes was loaded whole; it is now truncated at the byte budget, and the instructions the model sees name both the 200-line and 25,000-byte limits (#322). Thanks @iruzen-dono.
 - **An @-mentioned file that Read cannot return now arrives as one reminder block instead of two nested ones.** The empty-file and shorter-than-the-offset warnings are plain text now, so a file attached with @ or restored after compaction reaches the model inside a single `<system-reminder>` instead of a reminder inside another one (#313). Thanks @iruzen-dono.
 - **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.

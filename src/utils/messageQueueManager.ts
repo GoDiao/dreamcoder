@@ -143,7 +143,6 @@ function withTaskNotificationNotice(
 ): QueuedCommand['value'] {
   const opening = `<${TASK_NOTIFICATION_TAG}>`
   if (typeof value !== 'string' || !value.startsWith(opening)) return value
-  if (value.includes(TASK_NOTIFICATION_NOTICE)) return value
   return `${opening}\n<notice>${TASK_NOTIFICATION_NOTICE}</notice>${value.slice(opening.length)}`
 }
 
