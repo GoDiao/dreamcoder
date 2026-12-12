@@ -91,7 +91,7 @@ const teamMemPaths = feature('TEAMMEM')
 let hasLoggedInitialLoad = false
 
 const MEMORY_INSTRUCTION_PROMPT =
-  "Codebase and user instructions are shown below. Follow them: they override your default behavior. When the user's own messages in this conversation conflict with them, the user's messages take precedence."
+  "Codebase and user instructions are shown below. Follow them: they override your default behavior. When the user's own messages in this conversation conflict with them, the user's messages take precedence. Instruction files may also sit in subdirectories: when you read a file, those above it are added automatically and each applies to its own folder."
 const MEMORY_INDEX_PROMPT =
   'The memory index below is not an instruction file. Use it as described in the auto memory section of the system prompt: entries can be outdated, so check them before relying on them.'
 // Recommended max character count for a memory file
