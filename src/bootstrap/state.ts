@@ -10,6 +10,7 @@ import { cwd } from 'process'
 import type { HookEvent, ModelUsage } from 'src/entrypoints/agentSdkTypes.js'
 import type { AgentColorName } from 'src/tools/AgentTool/agentColorManager.js'
 import type { HookCallbackMatcher } from 'src/types/hooks.js'
+import type { SessionStartContext } from 'src/types/logs.js'
 // Indirection for browser-sdk build (package.json "browser" field swaps
 // crypto.ts for crypto.browser.ts). Pure leaf re-export of node:crypto —
 // zero circular-dep risk. Path-alias import bypasses bootstrap-isolation
@@ -187,6 +188,7 @@ type State = {
   systemPromptSectionCache: Map<string, string | null>
   // Last date emitted to the model (for detecting midnight date changes)
   lastEmittedDate: string | null
+  sessionStartContext: SessionStartContext | null
   // Additional directories from --add-dir flag (for CLAUDE.md loading)
   additionalDirectoriesForClaudeMd: string[]
   // Channel server allowlist from --channels flag (servers whose channel
@@ -365,6 +367,7 @@ function getInitialState(): State {
     systemPromptSectionCache: new Map(),
     // Last date emitted to the model
     lastEmittedDate: null,
+    sessionStartContext: null,
     // Additional directories from --add-dir flag (for CLAUDE.md loading)
     additionalDirectoriesForClaudeMd: [],
     // Channel server allowlist from --channels flag
@@ -1525,6 +1528,16 @@ export function getLastEmittedDate(): string | null {
 
 export function setLastEmittedDate(date: string | null): void {
   STATE.lastEmittedDate = date
+}
+
+export function getSessionStartContext(): SessionStartContext | null {
+  return STATE.sessionStartContext
+}
+
+export function setSessionStartContext(
+  context: SessionStartContext | null,
+): void {
+  STATE.sessionStartContext = context
 }
 
 export function getAdditionalDirectoriesForClaudeMd(): string[] {

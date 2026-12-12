@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto'
 import last from 'lodash-es/last.js'
 import {
   getSessionId,
+  getSessionStartContext,
   isSessionPersistenceDisabled,
 } from 'src/bootstrap/state.js'
 import { isGoalLocalCommandOutputContent } from './goals/goalState.js'
@@ -25,6 +26,7 @@ import type {
   UserMessageOrigin,
 } from './entrypoints/sdk/coreSchemas.js'
 import { getSlashCommandToolSkills } from './commands.js'
+import { getLocalISODate } from './constants/common.js'
 import {
   COMMAND_NAME_TAG,
   LOCAL_COMMAND_STDERR_TAG,
@@ -87,6 +89,7 @@ import {
   flushSessionStorage,
   recordTranscript,
   removeTranscriptMessage,
+  saveSessionStartContext,
 } from './utils/sessionStorage.js'
 import { asSystemPrompt } from './utils/systemPromptType.js'
 import { resolveThemeSetting } from './utils/systemTheme.js'
@@ -291,6 +294,14 @@ export class QueryEngine {
         mcpClients,
         isScratchpadEnabled() ? getScratchpadDir() : undefined,
       ),
+    }
+
+    if (customPrompt === undefined && getSessionStartContext() === null) {
+      saveSessionStartContext({
+        gitStatus: systemContext.gitStatus ?? null,
+        claudeMd: baseUserContext.claudeMd ?? null,
+        isoDate: getLocalISODate(),
+      })
     }
 
     // When an SDK caller provides a custom system prompt AND has set

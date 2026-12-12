@@ -24,6 +24,7 @@ import { asSessionId } from '../types/ids.js'
 import type {
   AttributionSnapshotMessage,
   PersistedWorktreeSession,
+  SessionStartContext,
 } from '../types/logs.js'
 import type { Message } from '../types/message.js'
 import { clearMemoryFileCaches } from './claudemd.js'
@@ -285,6 +286,7 @@ type ResumeLoadResult = {
   tag?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  sessionStartContext?: SessionStartContext
   prNumber?: number
   prUrl?: string
   prRepository?: string

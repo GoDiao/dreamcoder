@@ -9,6 +9,7 @@ import type {
   LogOption,
   PersistedWorktreeSession,
   SerializedMessage,
+  SessionStartContext,
 } from '../types/logs.js'
 import type {
   Message,
@@ -423,6 +424,7 @@ export async function loadConversationForResume(
   tag?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  sessionStartContext?: SessionStartContext
   prNumber?: number
   prUrl?: string
   prRepository?: string
@@ -506,6 +508,7 @@ export async function loadConversationForResume(
       tag: log?.tag,
       mode: log?.mode,
       worktreeSession: log?.worktreeSession,
+      sessionStartContext: log?.sessionStartContext,
       prNumber: log?.prNumber,
       prUrl: log?.prUrl,
       prRepository: log?.prRepository,
