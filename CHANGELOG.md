@@ -33,6 +33,8 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Fixed
 
+- **A resumed session no longer shows a reply the agent never gave.** Sessions saved before the resume fix still carried a made-up user message "Continue from where you left off." and an assistant "No response requested."; resuming now drops both, so your next message is not read as an answer that continued the old plan (#279, T-INJ-17). Thanks @iruzen-dono.
+
 - **The memory index limit counts UTF-8 bytes, not characters.** A Chinese `MEMORY.md` index that fits the 200-line cap and stays under 25,000 characters but exceeds 25,000 bytes was loaded whole; it is now truncated at the byte budget, and the instructions the model sees name both the 200-line and 25,000-byte limits (#322). Thanks @iruzen-dono.
 - **An @-mentioned file that Read cannot return now arrives as one reminder block instead of two nested ones.** The empty-file and shorter-than-the-offset warnings are plain text now, so a file attached with @ or restored after compaction reaches the model inside a single `<system-reminder>` instead of a reminder inside another one (#313). Thanks @iruzen-dono.
 - **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.

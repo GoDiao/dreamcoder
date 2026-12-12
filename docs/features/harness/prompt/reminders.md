@@ -274,7 +274,7 @@
 
 ### T-INJ-17 恢复会话时插入「Continue from where you left off.」和假的 assistant「No response requested.」，但不会自动续跑
 
-- 状态：已修复（#270）：恢复时不再插入续跑消息和假回复；只有设置了自动续跑时才补发。
+- 状态：已修复（#279, T-INJ-17）：恢复时不再插入续跑消息和假回复；只有设置了自动续跑时才补发。旧 transcript 里遗留的这两条合成消息在恢复时丢弃，模型不会再看到自己「说过」No response requested.
 - 类型：问题
 - 严重程度：低
 - 体量：33 + 23 字符，每次 CLI 重启一组（与 T-INJ-02 叠加）
@@ -379,7 +379,7 @@
 | T-INJ-14 | 多处「不要告诉用户」措辞 | 优化 | 低 | 60~110/处 |
 | T-INJ-15 | system-reminder 嵌套 | 问题 | 低 | 37/处 |
 | T-INJ-16 | verification 子 agent 每批次重复 CRITICAL 提醒 | 优化 | 低 | 259/次请求 |
-| T-INJ-17 | 恢复时插入续跑指令和假 assistant 回复，但不续跑 | 问题 | 低 | 56/次重启 |
+| T-INJ-17 | 恢复时插入续跑指令和假 assistant 回复，但不续跑 | 已修复 | 低 | 56/次重启 |
 | T-INJ-18 | 中断结果不说明可能已部分执行 | 优化 | 低 | 126/工具 |
 | T-INJ-19 | 子目录 CLAUDE.md 无指令说明，不读 AGENTS.md | 问题 | 低 | 52 + 内容 |
 | T-INJ-20 | 缺失：静默轮数提醒 | 缺失 | 低 | ZCode 139/次 |
