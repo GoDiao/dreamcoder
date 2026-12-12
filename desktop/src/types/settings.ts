@@ -102,6 +102,10 @@ export type UserSettings = {
   browserSearchEngine?: BrowserSearchEngineId
   /** Sets CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS for sessions started afterwards. */
   agentTeamsEnabled?: boolean
+  attribution?: {
+    commit?: string
+    pr?: string
+  }
   webSearch?: WebSearchSettings
   updateProxy?: Partial<UpdateProxySettings>
   network?: {
