@@ -86,6 +86,7 @@ type SettingsStore = {
   desktopNotificationsEnabled: boolean
   browserSearchEngine: BrowserSearchEngineId
   agentTeamsEnabled: boolean
+  attributionEnabled: boolean
   desktopTerminal: DesktopTerminalSettings
   webSearch: WebSearchSettings
   updateProxy: UpdateProxySettings
@@ -113,6 +114,7 @@ type SettingsStore = {
   setTheme: (theme: ThemeMode) => Promise<void>
   setSkipWebFetchPreflight: (enabled: boolean) => Promise<void>
   setAgentTeamsEnabled: (enabled: boolean) => Promise<void>
+  setAttributionEnabled: (enabled: boolean) => Promise<void>
   setDesktopNotificationsEnabled: (enabled: boolean) => Promise<void>
   setBrowserSearchEngine: (engine: BrowserSearchEngineId) => Promise<void>
   setDesktopTerminal: (settings: Partial<DesktopTerminalSettings>) => Promise<void>
@@ -177,6 +179,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   desktopNotificationsEnabled: false,
   browserSearchEngine: DEFAULT_BROWSER_SEARCH_ENGINE,
   agentTeamsEnabled: false,
+  attributionEnabled: true,
   desktopTerminal: DEFAULT_DESKTOP_TERMINAL_SETTINGS,
   webSearch: { mode: 'auto', tavilyApiKey: '', braveApiKey: '' },
   updateProxy: DEFAULT_UPDATE_PROXY_SETTINGS,
@@ -236,6 +239,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         desktopNotificationsEnabled: userSettings.desktopNotificationsEnabled === true,
         browserSearchEngine: isBrowserSearchEngineId(userSettings.browserSearchEngine) ? userSettings.browserSearchEngine : DEFAULT_BROWSER_SEARCH_ENGINE,
         agentTeamsEnabled: userSettings.agentTeamsEnabled === true,
+        attributionEnabled: userSettings.attribution?.commit !== '' && userSettings.attribution?.pr !== '',
         desktopTerminal: normalizeDesktopTerminalSettings(userSettings.desktopTerminal),
         webSearch: normalizeWebSearchSettings(userSettings.webSearch),
         updateProxy: normalizeUpdateProxySettings(userSettings.updateProxy),
@@ -344,6 +348,16 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       await settingsApi.updateUser({ agentTeamsEnabled: enabled })
     } catch {
       set({ agentTeamsEnabled: prev })
+    }
+  },
+
+  setAttributionEnabled: async (enabled) => {
+    const prev = get().attributionEnabled
+    set({ attributionEnabled: enabled })
+    try {
+      await settingsApi.updateUser({ attribution: enabled ? {} : { commit: '', pr: '' } })
+    } catch {
+      set({ attributionEnabled: prev })
     }
   },
 
