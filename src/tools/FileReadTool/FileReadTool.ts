@@ -716,8 +716,8 @@ export const FileReadTool = buildTool({
           // Determine the appropriate warning message
           content =
             data.file.totalLines === 0
-              ? '<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>'
-              : `<system-reminder>Warning: the file exists but is shorter than the provided offset (${data.file.startLine}). The file has ${data.file.totalLines} lines.</system-reminder>`
+              ? 'Warning: the file exists but the contents are empty.'
+              : `Warning: the file exists but is shorter than the provided offset (${data.file.startLine}). The file has ${data.file.totalLines} lines.`
         }
 
         return {
