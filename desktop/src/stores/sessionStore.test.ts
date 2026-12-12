@@ -81,6 +81,23 @@ describe('sessionStore', () => {
     useTabStore.setState({ tabs: [], activeTabId: null })
   })
 
+  it('moves a session into a worktree directory without touching the project root', () => {
+    useSessionStore.setState({
+      sessions: [session('session-1'), session('session-2')],
+      activeSessionId: 'session-1',
+    })
+
+    useSessionStore.getState().updateSessionWorkDir('session-1', '/workspace/project/.claude/worktrees/try', true)
+
+    expect(useSessionStore.getState().sessions[0]).toMatchObject({
+      id: 'session-1',
+      projectRoot: '/workspace/project',
+      workDir: '/workspace/project/.claude/worktrees/try',
+      workDirExists: true,
+    })
+    expect(useSessionStore.getState().sessions[1]?.workDir).toBe('/workspace/project')
+  })
+
   it('returns a new session id before the background refresh completes', async () => {
     createMock.mockResolvedValue({ sessionId: 'session-optimistic-1' })
     listMock.mockImplementation(() => new Promise(() => {}))

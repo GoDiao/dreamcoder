@@ -16,6 +16,7 @@ import { updateHooksConfigSnapshot } from '../../utils/hooks/hooksConfigSnapshot
 import { lazySchema } from '../../utils/lazySchema.js'
 import { getPlansDirectory } from '../../utils/plans.js'
 import { setCwd } from '../../utils/Shell.js'
+import { emitWorkspaceChanged } from '../../utils/sdkEventQueue.js'
 import { saveWorktreeState } from '../../utils/sessionStorage.js'
 import {
   cleanupWorktree,
@@ -124,6 +125,7 @@ function restoreSessionToOriginalCwd(
   projectRootIsWorktree: boolean,
 ): void {
   setCwd(originalCwd)
+  emitWorkspaceChanged(originalCwd)
   // EnterWorktree sets originalCwd to the *worktree* path (intentional — see
   // state.ts getProjectRoot comment). Reset to the real original.
   setOriginalCwd(originalCwd)

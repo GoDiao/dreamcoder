@@ -1956,6 +1956,10 @@ function applyMirror(sessionId: string, next: SessionState): void {
     useTabStore.getState().updateTabStatus(sessionId, isRunning ? 'running' : 'idle')
   }
 
+  if (next.workspace.workDir !== previous?.workspace.workDir) {
+    useSessionStore.getState().updateSessionWorkDir(sessionId, next.workspace.workDir, next.workspace.workDirExists)
+  }
+
   if (next.title.text && previous?.title.text !== next.title.text && next.title.source !== 'first-message') {
     useSessionStore.getState().updateSessionTitle(sessionId, next.title.text)
     useTabStore.getState().updateTabTitle(sessionId, next.title.text)
