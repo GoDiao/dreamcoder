@@ -96,7 +96,7 @@
 
 ### T-TOOL-03 Bash 描述要求非 Claude 模型在提交里署名 `Co-Authored-By: Claude Opus 4.7`、在 PR 正文里写「Generated with Claude Code」
 
-- 状态：维护者已定（2026-11-18）：所有模型的提交和 PR 都写「Generated with DreamCoder」，不加 `Co-Authored-By`；桌面端设置可以打开或关闭。
+- 状态：已修复（#280）：所有模型的提交和 PR 末尾都写「🤖 Generated with DreamCoder」，不加 `Co-Authored-By`；桌面端「常规 → 提交与 PR 署名」开关默认开启，关闭后提交、PR 和 Bash 描述都不再署名。
 - 类型：问题
 - 严重程度：高
 - 体量：两处署名约 130 字符，每个请求都发；影响是写进用户的 git 历史和 PR。

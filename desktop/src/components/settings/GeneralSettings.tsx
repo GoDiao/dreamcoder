@@ -51,6 +51,8 @@ export function GeneralSettings() {
     setDesktopNotificationsEnabled,
     agentTeamsEnabled,
     setAgentTeamsEnabled,
+    attributionEnabled,
+    setAttributionEnabled,
     webSearch,
     setWebSearch,
     network,
@@ -457,6 +459,17 @@ export function GeneralSettings() {
               options={AUTO_COMPACT_OPTIONS}
               value={String(autoCompactPercent)}
               onChange={(value) => void setAutoCompactPercent(Number(value))}
+            />
+          }
+        />
+        <SettingsRow
+          title={t('settings.general.attributionTitle')}
+          description={t('settings.general.attributionDescription')}
+          control={
+            <Switch
+              aria-label={t('settings.general.attributionEnabled')}
+              checked={attributionEnabled}
+              onCheckedChange={(checked) => void setAttributionEnabled(checked)}
             />
           }
         />
