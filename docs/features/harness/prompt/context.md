@@ -124,20 +124,20 @@
 
 ### T-CTX-06 「会话内只算一次」的上下文实际是每个 CLI 进程算一次；桌面端切换 effort、模型或进出 bypass 模式都会重启 CLI，git 状态、指令文件、日期全部重算，前缀缓存失配，钩子输出和嵌套 CLAUDE.md 重复追加
 
-- 状态：部分修复（#270）：恢复时按历史去重嵌套 CLAUDE.md，SessionStart(resume) 输出与上一份相同时不再追加。git 状态、指令文件、日期改为写进历史的附件另开 issue。
+- 状态：部分修复（#270、#281）：#270 恢复时按历史去重嵌套 CLAUDE.md，SessionStart(resume) 输出与上一份相同时不再追加。#281 把 git 状态、指令文件、日期写进 transcript 的 `session-start-context` 条目（会话启动时写一次，值不变不重复追加），恢复时从 transcript 取回，`getSystemContext`/`getUserContext` 不再重算，重启后首个请求的 system 与首条 user 消息与重启前一致。未覆盖：SessionStart 钩子输出跨重启仍会追加；「effort 变化是否必须重启 CLI」仍属服务器侧；git 状态在压缩后不重发（见 T-CTX-13）。
 - 类型：问题
 - 严重程度：中
 - 体量：重启后第一个请求的整段 system 与历史全部按未命中计费（system 约 2.6 万字符加历史，体量见 comparison/request-cache.md Q7）；钩子输出视钩子而定，每次重启追加一份
 - 现状（按执行顺序）：
   1. 服务器在运行时选择（提供方、模型、effort）变化时重启 CLI（`src/server/ws/handler.ts:742,780-811`），进出 `bypassPermissions` 时也重启（`:684-692`）；重启用 `--resume`（`src/server/services/conversationService.ts:153`）。
-  2. 新进程里，`getSystemContext`（git 状态）、`getUserContext`（CLAUDE.md、`MEMORY.md`、日期）的 memoize 都是空的（`src/context.ts:116,155`），重新读取。git 状态的说明仍是「the git status at the start of the conversation」（`src/context.ts:97`），实际是本次重启时的快照。
-  3. git 状态放在 system 的最后一块（`src/utils/api.ts:437-447`）。会话中模型改过文件，`git status --short` 一定不同，于是 system 末尾变化，其后全部历史失配。指令文件或日期变化时，第一条 user 消息变化，效果相同。
+  2. 新进程里，`getSystemContext`（git 状态）、`getUserContext`（CLAUDE.md、`MEMORY.md`、日期）的 memoize 都是空的（`src/context.ts:119,178`）。#281 之后这两个函数先读 transcript 里的 `session-start-context`，没有才重新读取，因此恢复后两者与首个进程一致；重建 CLAUDE.md 仍会执行，只用于自动模式分类器，不进请求。git 状态的说明仍是「the git status at the start of the conversation」（`src/context.ts:100`），现在这句话对重启后的进程重新成立。
+  3. git 状态放在 system 的最后一块（`src/utils/api.ts:431-441`）。#281 之前，会话中模型改过文件后 `git status --short` 必然不同，system 末尾变化，其后全部历史失配；#281 之后恢复沿用首份快照，不再失配，代价是快照停在会话开始。
   4. 恢复时 `processSessionStartHooks('resume')` 的输出追加到历史（`src/utils/conversationRecovery.ts:541-545`），每次重启一份。
   5. 嵌套 CLAUDE.md 的去重集合 `loadedNestedMemoryPaths` 是进程内的（`src/QueryEngine.ts:210`），重启后再读同目录文件会再附一次。
   6. 技能清单在恢复时会根据历史中已有的 `skill_listing` 抑制重发（`src/utils/conversationRecovery.ts:395-401`），这一项处理过。
 - 场景：会话进行到第 30 轮、模型改过若干文件，用户把 effort 从 medium 调到 high（同一模型）。CLI 重启，git 状态快照变了，下一个请求从 system 末尾起全部不命中，DeepSeek、Kimi 等按前缀缓存的提供方按全价计费。若用户配了一个打印项目状态的 SessionStart 钩子，每切换一次，历史里多一份。
 - 参考：ZCode 把指令文件、git 会话上下文、日期作为公告写进历史，恢复时以历史为准、只追加变化；git 上下文「每个窗口只决定一次，只看历史」（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/context-refresh.ts:348-410,588-610`）。Codex 每步把 world state 与历史中上一份快照比较，只追加差异（`codex:core/src/session/world_state.rs:163-400`）。
-- 改法方向：git 状态与指令文件改为写入历史的附件（首次进程写一次，恢复时从历史里认出已发送就不重算，变化时追加增量），不再放在每次请求现拼的 system 末尾和首条消息里；SessionStart 的 `resume` 输出与历史中上一份相同时不再追加。是否保留「effort 变化要重启 CLI」属于服务器侧，可另议（effort 可以走 control request）。
+- 改法方向：git 状态与指令文件改为写入历史的附件（首次进程写一次，恢复时从历史里认出已发送就不重算，变化时追加增量），不再放在每次请求现拼的 system 末尾和首条消息里；SessionStart 的 `resume` 输出与历史中上一份相同时不再追加。是否保留「effort 变化要重启 CLI」属于服务器侧，可另议（effort 可以走 control request）。#281 做了前半：写入 transcript 并在恢复时复用，位置仍是 system 末尾与首条消息；「变化时追加增量」只有日期有（`date_change` 附件），指令文件变化仍不送达。
 - 确定程度：代码确认（重启与重算）；钩子输出写入 transcript 为推断
 
 ### T-CTX-07 桌面端没有批准外部 `@` 引用的入口，项目 CLAUDE.md 里引用工作目录以外文件的 `@~/…` 被静默丢弃
