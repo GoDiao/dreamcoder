@@ -47,6 +47,7 @@ export type LogOption = {
   prRepository?: string // Repository in "owner/repo" format
   mode?: 'coordinator' | 'normal' // Session mode for coordinator/normal detection
   worktreeSession?: PersistedWorktreeSession | null // Worktree state at session end (null = exited, undefined = never entered)
+  sessionStartContext?: SessionStartContext
   contentReplacements?: ContentReplacementRecord[] // Replacement decisions for resume reconstruction
 }
 
@@ -168,6 +169,18 @@ export type WorktreeStateEntry = {
   worktreeSession: PersistedWorktreeSession | null
 }
 
+export type SessionStartContext = {
+  gitStatus: string | null
+  claudeMd: string | null
+  isoDate: string
+}
+
+export type SessionStartContextEntry = {
+  type: 'session-start-context'
+  sessionId: UUID
+  context: SessionStartContext
+}
+
 /**
  * Records content blocks whose in-context representation was replaced with a
  * smaller stub (the full content was persisted elsewhere). Replayed on resume
@@ -252,6 +265,7 @@ export type Entry =
   | SpeculationAcceptMessage
   | ModeEntry
   | WorktreeStateEntry
+  | SessionStartContextEntry
   | ContentReplacementEntry
 
 export function sortLogs(logs: LogOption[]): LogOption[] {

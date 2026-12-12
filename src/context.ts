@@ -2,6 +2,7 @@ import { feature } from 'bun:bundle'
 import memoize from 'lodash-es/memoize.js'
 import {
   getAdditionalDirectoriesForClaudeMd,
+  getSessionStartContext,
   setCachedClaudeMdContent,
 } from './bootstrap/state.js'
 import { getLocalISODate } from './constants/common.js'
@@ -122,10 +123,13 @@ export const getSystemContext = memoize(
     const startTime = Date.now()
     logForDiagnosticsNoPII('info', 'system_context_started')
 
+    const recorded = getSessionStartContext()
+
     // Skip git status in CCR (unnecessary overhead on resume) or when git instructions are disabled
-    const gitStatus =
-      isEnvTruthy(process.env.CLAUDE_CODE_REMOTE) ||
-      !shouldIncludeGitInstructions()
+    const gitStatus = recorded
+      ? recorded.gitStatus
+      : isEnvTruthy(process.env.CLAUDE_CODE_REMOTE) ||
+          !shouldIncludeGitInstructions()
         ? null
         : await getGitStatus()
 
@@ -178,6 +182,7 @@ export const getUserContext = memoize(
     const startTime = Date.now()
     logForDiagnosticsNoPII('info', 'user_context_started')
 
+    const recorded = getSessionStartContext()
     const shouldDisableClaudeMd = isClaudeMdDisabled()
     // Await the async I/O (readFile/readdir directory walk) so the event
     // loop yields naturally at the first fs.readFile.
@@ -202,9 +207,12 @@ export const getUserContext = memoize(
       claudemd_disabled: Boolean(shouldDisableClaudeMd),
     })
 
+    const emittedClaudeMd = recorded ? recorded.claudeMd : claudeMd
+    const emittedDate = recorded ? recorded.isoDate : getLocalISODate()
+
     return {
-      ...(claudeMd && { claudeMd }),
-      currentDate: `Today's date is ${getLocalISODate()}.`,
+      ...(emittedClaudeMd && { claudeMd: emittedClaudeMd }),
+      currentDate: `Today's date is ${emittedDate}.`,
     }
   },
 )
