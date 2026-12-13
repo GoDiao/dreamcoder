@@ -71,6 +71,7 @@ export type ClientMessage =
       requestId: string
       allowed: boolean
       rule?: string
+      reason?: string
       updatedInput?: Record<string, unknown>
     }
   | { type: 'set_permission_mode'; mode: PermissionMode }

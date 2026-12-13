@@ -133,6 +133,7 @@ type ChatStore = {
     allowed: boolean,
     options?: {
       rule?: string
+      reason?: string
       updatedInput?: Record<string, unknown>
     },
   ) => void
@@ -1023,6 +1024,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       type: 'permission_response',
       requestId,
       allowed,
+      ...(!allowed && options?.reason ? { reason: options.reason } : {}),
       ...(options?.rule ? { rule: options.rule } : {}),
       ...(options?.updatedInput ? { updatedInput: options.updatedInput } : {}),
     })

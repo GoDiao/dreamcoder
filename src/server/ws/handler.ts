@@ -625,7 +625,11 @@ function handlePermissionResponse(
     message.allowed,
     message.rule,
     message.updatedInput,
-    { toolName: pending.toolName, suggestions: pending.suggestions },
+    {
+      toolName: pending.toolName,
+      suggestions: pending.suggestions,
+      reason: typeof message.reason === 'string' ? message.reason : undefined,
+    },
   )
   runtime.answeredPermissions.add(message.requestId)
   store.apply(sessionId, {

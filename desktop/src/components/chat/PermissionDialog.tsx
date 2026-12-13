@@ -3,12 +3,13 @@ import { CardTitle } from '../shared/ui/card'
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '../shared/ui/code-block'
 import { CodeViewer } from './CodeViewer'
 import { getToolIcon } from './toolIcons'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useChatStore } from '../../stores/chatStore'
 import { boardForProject, useKanbanStore } from '../../stores/kanbanStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
+import { Input } from '../shared/ui/input'
 import { Button } from '../shared/ui/button'
 import { AwaitingApprovalBadge } from './AwaitingApprovalBadge'
 import { DiffViewer } from './DiffViewer'
@@ -202,6 +203,7 @@ function resolutionLabelKey(resolution: PermissionResolution | undefined): Trans
 }
 
 export function PermissionDialog({ sessionId, requestId, toolName, input, description, alwaysAsks, resolution }: Props) {
+  const reason = useRef<HTMLInputElement>(null)
   const respondToPermission = useChatStore((s) => s.respondToPermission)
   const isPending = useChatStore((s) =>
     s.sessions[sessionId]?.pendingPermission?.requestId === requestId,
@@ -318,7 +320,13 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
       </div>
 
       {isPending && (
-        <div className="flex items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+          <Input
+            key={requestId}
+            ref={reason}
+            aria-label={t('permission.denyReason')}
+            placeholder={t('permission.denyReason')}
+          />
           <Button
             size="sm"
             onClick={() => respondToPermission(sessionId, requestId, true)}
@@ -340,7 +348,7 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
           <Button
             variant="destructive"
             size="sm"
-            onClick={() => respondToPermission(sessionId, requestId, false)}
+            onClick={() => respondToPermission(sessionId, requestId, false, { reason: reason.current?.value.trim() })}
           >
             <X data-icon="inline-start" aria-hidden="true" />
             {t('permission.deny')}

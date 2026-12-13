@@ -134,6 +134,37 @@ describe('WebSocket permission replies', () => {
     mock.restore()
   })
 
+  for (const reason of [undefined, '  ', '  show the diff first  ']) {
+    it(`sends the CLI rejection for denial feedback ${JSON.stringify(reason)}`, () => {
+      const sessionId = crypto.randomUUID()
+      fakeCli()
+      const sdk = spyOn(conversationService as unknown as {
+        sendSdkMessage(id: string, payload: unknown): boolean
+      }, 'sendSdkMessage').mockReturnValue(true)
+      sessionStateStore.apply(sessionId, {
+        type: 'permission_request_opened',
+        at: 1,
+        request: { requestId: 'req', toolName: 'Read', input: {} },
+      })
+      const desktop = makeClientSocket(sessionId)
+      handleWebSocket.open(desktop)
+      handleWebSocket.message(desktop, JSON.stringify({
+        type: 'permission_response', requestId: 'req', allowed: false, reason,
+      }))
+      expect(sdk.mock.calls.at(-1)?.[1]).toMatchObject({
+        response: {
+          request_id: 'req',
+          response: {
+            behavior: 'deny',
+            message: reason?.trim()
+              ? expect.stringContaining('To tell you how to proceed, the user said:\nshow the diff first')
+              : expect.stringContaining('STOP what you are doing and wait for the user'),
+          },
+        },
+      })
+    })
+  }
+
   it('takes the first reply, tells every client who answered, and rejects later replies', () => {
     const sessionId = `permission-first-${crypto.randomUUID()}`
     fakeCli()

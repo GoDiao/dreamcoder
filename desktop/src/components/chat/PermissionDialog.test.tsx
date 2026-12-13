@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, vi, describe, expect, it } from 'vitest'
+import { wsManager } from '../../api/websocket'
+import { fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { PermissionDialog } from './PermissionDialog'
 import { useChatStore } from '../../stores/chatStore'
@@ -8,6 +9,38 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { fixtureCard, fixtureView } from '../kanban/kanbanFixture'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useTabStore } from '../../stores/tabStore'
+
+describe('Permission denial feedback', () => {
+  for (const locale of ['en', 'zh'] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      it(`sends feedback only on denial in ${locale} with ${theme} theme`, () => {
+        const settings = useSettingsStore.getState()
+        const { sessions } = useChatStore.getState()
+        const send = vi.spyOn(wsManager, 'send').mockImplementation(() => {})
+        try {
+          useSettingsStore.setState({ locale, theme })
+          for (const allowed of [true, false]) {
+            useChatStore.setState({ sessions: { pm: { messages: [], pendingPermission: { requestId: 'req' } } } as never })
+            const view = render(<PermissionDialog sessionId="pm" requestId="req" toolName="Read" input={{}} alwaysAsks />)
+            fireEvent.change(screen.getByRole('textbox', { name: locale === 'en' ? /reason/i : /原因/ }), { target: { value: 'show the diff' } })
+            const name = allowed ? (locale === 'en' ? 'Allow' : '允许') : (locale === 'en' ? 'Deny' : '拒绝')
+            fireEvent.click(screen.getByRole('button', { name }))
+            expect(send).toHaveBeenLastCalledWith('pm', {
+              type: 'permission_response', requestId: 'req', allowed,
+              ...(!allowed ? { reason: 'show the diff' } : {}),
+            })
+            expect(screen.queryByRole('textbox')).toBeNull()
+            view.unmount()
+          }
+        } finally {
+          send.mockRestore()
+          useChatStore.setState({ sessions })
+          useSettingsStore.setState({ locale: settings.locale, theme: settings.theme })
+        }
+      })
+    }
+  }
+})
 
 describe('PermissionDialog for the project board', () => {
   beforeEach(() => {

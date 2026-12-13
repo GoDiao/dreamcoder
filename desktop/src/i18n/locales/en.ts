@@ -1610,6 +1610,7 @@ export const en = {
   'permission.withdrawn': 'No longer needed',
   'permission.allow': 'Allow',
   'permission.allowForSession': 'Allow for session',
+  'permission.denyReason': 'Reason for denying (optional, sent to the model)',
   'permission.deny': 'Deny',
   'browserGrant.title': 'Allow the agent to operate this site?',
   'browserGrant.allowOnce': 'Allow once',
