@@ -96,7 +96,7 @@ export const getGitStatus = memoize(async (): Promise<string | null> => {
     })
 
     return [
-      `This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.`,
+      `This is the git status at the start of the conversation, or as of the last compaction. It is a snapshot in time and will not update between requests.`,
       `Current branch: ${branch}`,
       `Main branch (you will usually use this for PRs): ${mainBranch}`,
       ...(userName ? [`Git user: ${userName}`] : []),
