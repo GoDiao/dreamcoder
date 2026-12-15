@@ -87,7 +87,7 @@ export const getGitStatus = memoize(async (): Promise<string | null> => {
     const truncatedStatus =
       status.length > MAX_STATUS_CHARS
         ? status.substring(0, MAX_STATUS_CHARS) +
-          '\n... (truncated because it exceeds 2k characters. If you need more information, run "git status" using BashTool)'
+          '\n... (truncated because it exceeds 2k characters. If you need more information, run "git status" using the Bash tool)'
         : status
 
     logForDiagnosticsNoPII('info', 'git_status_completed', {
@@ -96,7 +96,7 @@ export const getGitStatus = memoize(async (): Promise<string | null> => {
     })
 
     return [
-      `This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.`,
+      `This is the git status at the start of the conversation, or as of the last compaction. It is a snapshot in time and will not update between requests.`,
       `Current branch: ${branch}`,
       `Main branch (you will usually use this for PRs): ${mainBranch}`,
       ...(userName ? [`Git user: ${userName}`] : []),
