@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useRef } from 'react'
 import { MessageList } from './MessageList'
-import { MessageContextMenu } from './MessageContextMenu'
+import { formatBrowserReferencePrompt } from '../../lib/browserReferences'
 import { useChatStore, type PerSessionState } from '../../stores/chatStore'
 import { useWorkspaceChatContextStore } from '../../stores/workspaceChatContextStore'
 
@@ -74,9 +73,11 @@ function selectTextRange(
 
 describe('chat message context menu', () => {
   const writeText = vi.fn<(text: string) => Promise<void>>()
+  let originalClipboard: PropertyDescriptor | undefined
 
   beforeEach(() => {
     runtimeMocks.isDesktop = true
+    originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
     writeText.mockReset().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -108,9 +109,14 @@ describe('chat message context menu', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     window.getSelection()?.removeAllRanges()
+    if (originalClipboard) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboard)
+    } else {
+      delete (navigator as { clipboard?: Clipboard }).clipboard
+    }
   })
 
-  it('shows selection items, separator, and message items when right-clicking selected text while keeping the selection', async () => {
+  it('shows selection items, separator, and a single copy action on user messages while keeping the selection', async () => {
     render(<MessageList sessionId={SESSION_ID} />)
     const userMessage = screen.getByText('Please check the build script.')
     selectTextRange(userMessage, 'build script', new DOMRect(120, 60, 100, 20))
@@ -122,11 +128,19 @@ describe('chat message context menu', () => {
       'Copy',
       'Add selection to chat',
       'Copy message',
-      'Copy message as Markdown',
       'Add message to chat',
     ])
     expect(screen.getByRole('separator')).toBeInTheDocument()
-    expect(window.getSelection()?.toString()).toBe('build script')
+  })
+
+  it('keeps message text selectable without select-none on the context menu trigger', () => {
+    render(<MessageList sessionId={SESSION_ID} />)
+    const userTrigger = screen.getByText('Please check the build script.').closest('[data-slot="context-menu-trigger"]')
+    const assistantTrigger = screen.getByText('Summary').closest('[data-slot="context-menu-trigger"]')
+    expect(userTrigger).toBeTruthy()
+    expect(assistantTrigger).toBeTruthy()
+    expect(userTrigger).not.toHaveClass('select-none')
+    expect(assistantTrigger).not.toHaveClass('select-none')
   })
 
   it('shows only message items when right-clicking with no selection or outside the selection', async () => {
@@ -137,7 +151,6 @@ describe('chat message context menu', () => {
     let items = await screen.findAllByRole('menuitem')
     expect(items.map((item) => item.textContent)).toEqual([
       'Copy message',
-      'Copy message as Markdown',
       'Add message to chat',
     ])
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
@@ -150,9 +163,56 @@ describe('chat message context menu', () => {
     items = await screen.findAllByRole('menuitem')
     expect(items.map((item) => item.textContent)).toEqual([
       'Copy message',
-      'Copy message as Markdown',
       'Add message to chat',
     ])
+  })
+
+  it('ignores word auto-selection created between macOS right-click mousedown and contextmenu', async () => {
+    render(<MessageList sessionId={SESSION_ID} />)
+    const userMessage = screen.getByText('Please check the build script.')
+
+    fireEvent.mouseDown(userMessage, { button: 2, clientX: 150, clientY: 70 })
+    selectTextRange(userMessage, 'build', new DOMRect(120, 60, 100, 20))
+    fireEvent.contextMenu(userMessage, { clientX: 150, clientY: 70 })
+
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Copy message',
+      'Add message to chat',
+    ])
+  })
+
+  it('preserves selection items when right-clicking an existing selection on macOS', async () => {
+    render(<MessageList sessionId={SESSION_ID} />)
+    const userMessage = screen.getByText('Please check the build script.')
+    selectTextRange(userMessage, 'build script', new DOMRect(120, 60, 100, 20))
+
+    fireEvent.mouseDown(userMessage, { button: 2, clientX: 150, clientY: 70 })
+    fireEvent.contextMenu(userMessage, { clientX: 150, clientY: 70 })
+
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Copy',
+      'Add selection to chat',
+      'Copy message',
+      'Add message to chat',
+    ])
+  })
+
+  it('does not open when right-clicking the empty space beside a user message bubble', async () => {
+    render(<MessageList sessionId={SESSION_ID} />)
+    const bubble = screen.getByText('Please check the build script.')
+    const shell = bubble.closest('[data-message-shell="user"]') as HTMLElement
+    const row = shell.parentElement as HTMLElement
+
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 40 })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.contextMenu(shell, { clientX: 20, clientY: 40 })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.contextMenu(bubble, { clientX: 150, clientY: 40 })
+    expect(await screen.findByRole('menuitem', { name: 'Copy message' })).toBeInTheDocument()
   })
 
   it('does not include selection items from another message', async () => {
@@ -194,6 +254,7 @@ describe('chat message context menu', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy message as Markdown' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('## Summary\n\nCheck **build.ts** and run `bun test`.'))
 
+    selectTextRange(assistantText, 'build.ts', new DOMRect(100, 120, 80, 20))
     fireEvent.contextMenu(assistantText, { clientX: 120, clientY: 130 })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add selection to chat' }))
     expect(useWorkspaceChatContextStore.getState().referencesBySession[SESSION_ID]).toMatchObject([
@@ -219,7 +280,96 @@ describe('chat message context menu', () => {
     })
   })
 
-  it('opens the menu from the keyboard with ContextMenu and Shift+F10 and restores focus on Escape', async () => {
+  it('copies the complete logical reply on an assistant reply split by a tool call', async () => {
+    useChatStore.setState({
+      sessions: {
+        [SESSION_ID]: makeSessionState({
+          messages: [
+            { id: 'user-1', type: 'user_text', content: 'Inspect the repo.', timestamp: 1 },
+            { id: 'assistant-1', type: 'assistant_text', content: 'First **part**.', timestamp: 2 },
+            { id: 'tool-1', type: 'tool_use', toolUseId: 'tu-1', toolName: 'Read', input: { file_path: 'README.md' }, isPending: false, timestamp: 3 },
+            { id: 'result-1', type: 'tool_result', toolUseId: 'tu-1', content: 'ok', isError: false, timestamp: 4 },
+            { id: 'assistant-2', type: 'assistant_text', content: 'Second `part`.', timestamp: 5 },
+          ],
+        }),
+      },
+    })
+
+    render(<MessageList sessionId={SESSION_ID} />)
+    const firstSegment = screen.getByText('part', { selector: 'strong' })
+    const secondSegment = screen.getByText('part', { selector: 'code' })
+
+    fireEvent.contextMenu(firstSegment, { clientX: 120, clientY: 130 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy message' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('First part.\n\nSecond part.'))
+
+    fireEvent.contextMenu(firstSegment, { clientX: 120, clientY: 130 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy message as Markdown' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('First **part**.\n\nSecond `part`.'))
+
+    fireEvent.contextMenu(secondSegment, { clientX: 120, clientY: 130 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy message as Markdown' }))
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('First **part**.\n\nSecond `part`.'))
+  })
+
+  it('strips browser reference blocks from user copy/quote and omits the menu for reference-only user messages', async () => {
+    const referenceBlock = formatBrowserReferencePrompt([
+      {
+        browser: {
+          url: 'https://example.com/a',
+          title: 'Example page',
+          text: 'quoted from browser',
+          truncated: false,
+        },
+      },
+    ])
+
+    useChatStore.setState({
+      sessions: {
+        [SESSION_ID]: makeSessionState({
+          messages: [
+            {
+              id: 'user-with-text',
+              type: 'user_text',
+              content: `${referenceBlock}\n\nExplain this snippet.`,
+              timestamp: 1,
+            },
+            {
+              id: 'user-ref-only',
+              type: 'user_text',
+              content: referenceBlock,
+              timestamp: 2,
+            },
+          ],
+        }),
+      },
+    })
+
+    render(<MessageList sessionId={SESSION_ID} />)
+    const userText = screen.getByText('Explain this snippet.')
+
+    fireEvent.contextMenu(userText, { clientX: 120, clientY: 60 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy message' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Explain this snippet.'))
+
+    fireEvent.contextMenu(userText, { clientX: 120, clientY: 60 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add message to chat' }))
+    expect(useWorkspaceChatContextStore.getState().referencesBySession[SESSION_ID]).toMatchObject([
+      {
+        kind: 'chat-selection',
+        messageId: 'user-with-text',
+        quote: 'Explain this snippet.',
+      },
+    ])
+
+    const shells = document.querySelectorAll('[data-message-shell="user"]')
+    const refOnlyShell = shells[1] as HTMLElement
+    expect(refOnlyShell.querySelector('[tabindex="0"]')).toBeNull()
+    fireEvent.contextMenu(refOnlyShell, { clientX: 120, clientY: 60 })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('opens the menu from the keyboard with ContextMenu and Shift+F10, includes selection items, and restores focus on Escape', async () => {
     render(<MessageList sessionId={SESSION_ID} />)
     const userMessage = screen.getByText('Please check the build script.')
     const messageRoot = userMessage.closest('[tabindex="0"]') as HTMLElement
@@ -233,38 +383,39 @@ describe('chat message context menu', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     await waitFor(() => expect(messageRoot).toHaveFocus())
 
+    selectTextRange(userMessage, 'build script', new DOMRect(120, 60, 100, 20))
+    fireEvent.keyDown(messageRoot, { key: 'ContextMenu' })
+    let items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Copy',
+      'Add selection to chat',
+      'Copy message',
+      'Add message to chat',
+    ])
+    expect(screen.getByRole('separator')).toBeInTheDocument()
+    fireEvent.keyDown(items[0]!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+
+    selectTextRange(userMessage, 'build script', new DOMRect(120, 60, 100, 20))
     fireEvent.keyDown(messageRoot, { key: 'F10', shiftKey: true })
-    const copyMarkdown = await screen.findByRole('menuitem', { name: 'Copy message as Markdown' })
-    expect(copyMarkdown).toBeInTheDocument()
+    items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Copy',
+      'Add selection to chat',
+      'Copy message',
+      'Add message to chat',
+    ])
   })
 
-  it('supports selections inside a Pierre diffs shadow root', async () => {
-    const onAddSelectionToChat = vi.fn()
-    const onAddMessageToChat = vi.fn()
-
-    function ShadowHarness() {
-      const rootRef = useRef<HTMLDivElement>(null)
-      return (
-        <MessageContextMenu
-          rootRef={rootRef}
-          getPlainText={() => 'plain'}
-          markdown="markdown"
-          onAddSelectionToChat={onAddSelectionToChat}
-          onAddMessageToChat={onAddMessageToChat}
-        >
-          <div ref={rootRef} data-testid="shadow-host-wrapper" />
-        </MessageContextMenu>
-      )
-    }
-
-    render(<ShadowHarness />)
-    const wrapper = screen.getByTestId('shadow-host-wrapper')
+  it('supports selections inside a Pierre diffs shadow root within a message', async () => {
+    render(<MessageList sessionId={SESSION_ID} />)
+    const assistantRoot = screen.getByText('Summary').closest('[data-slot="context-menu-trigger"]') as HTMLElement
     const host = document.createElement('diffs-container')
     const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
     const line = document.createElement('span')
     line.textContent = 'const patched = true'
     shadow.append(line)
-    wrapper.append(host)
+    assistantRoot.append(host)
 
     const textNode = line.firstChild!
     const rect = new DOMRect(40, 40, 120, 20)
@@ -280,6 +431,7 @@ describe('chat message context menu', () => {
     vi.spyOn(window, 'getSelection').mockReturnValue({
       isCollapsed: false,
       rangeCount: 0,
+      removeAllRanges: vi.fn(),
       getComposedRanges: () => [{
         startContainer: textNode,
         startOffset: 6,
@@ -289,10 +441,16 @@ describe('chat message context menu', () => {
       }],
     } as unknown as Selection)
 
-    fireEvent.contextMenu(wrapper, { clientX: 80, clientY: 50 })
+    fireEvent.contextMenu(assistantRoot, { clientX: 80, clientY: 50 })
     const addSelection = await screen.findByRole('menuitem', { name: 'Add selection to chat' })
     fireEvent.click(addSelection)
-    expect(onAddSelectionToChat).toHaveBeenCalledExactlyOnceWith('patched')
+    expect(useWorkspaceChatContextStore.getState().referencesBySession[SESSION_ID]).toMatchObject([
+      {
+        kind: 'chat-selection',
+        messageId: 'assistant-1',
+        quote: 'patched',
+      },
+    ])
   })
 
   it('disables the custom context menu on H5 touch devices', () => {

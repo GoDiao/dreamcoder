@@ -96,7 +96,7 @@ picker through `ui/input`.
 
 | Component or area | Source and local behavior |
 | --- | --- |
-| `chat/UserMessage` | Plain elements; existing attachments and edit behavior |
+| `chat/UserMessage`, `chat/AssistantMessage` | Plain message shells wrapped with `RowActionMenu` (`selectable`) in `MessageList` for the message and selection context menu (skipped on touch H5); existing attachments, markdown and edit behavior |
 | `chat/ThinkingBlock`, `chat/ToolCallBlock` | Trace lines; running-title shimmer in the theme stylesheet, with the existing `ToolCallGroup` grouping and Bash command summaries |
 | `chat/CodeViewer`, code in tool output | Code Block + the shared Shiki loader; GitHub light/dark syntax themes, plain text during loading or failure |
 | `chat/DiffViewer`, `workspace/WorkspaceCodeSurface` (`WorkspaceDiffSurface`) | Pierre FileDiff; workspace line comments, selection quotes and large-diff virtualization remain local integrations |

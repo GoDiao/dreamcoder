@@ -30,7 +30,6 @@ function ContextMenuContent({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
-  onOpenAutoFocus?: (event: Event) => void
 }) {
   return (
     <ContextMenuPrimitive.Portal>

@@ -10,14 +10,14 @@ export function getSelectionAnchor(range: Range, pointer: { clientX: number; cli
   return { x: pointer.clientX, y: pointer.clientY, width: 0, height: 0 }
 }
 
-export function readComposedSelection(root: HTMLElement | null) {
+function readComposedSelection(root: HTMLElement | null) {
   const shadows = root ? Array.from(root.querySelectorAll('diffs-container')).flatMap((host) => host.shadowRoot ? [host.shadowRoot] : []) : []
   const selection = shadows.map((shadow) => (shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()).find((value) => value && !value.isCollapsed)
     ?? window.getSelection()
   return { shadows, selection }
 }
 
-export function composedContains(root: Node, node: Node | null): boolean {
+function composedContains(root: Node, node: Node | null): boolean {
   let current = node
   while (current) {
     if (current === root || root.contains(current)) return true
@@ -135,7 +135,7 @@ export function useQuoteSelection<T>(read: (pointer: { clientX: number; clientY:
   return {
     selection,
     onMouseDown: (event: MouseEvent<HTMLElement>) => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || event.ctrlKey) return
       containerRef.current = event.currentTarget
       document.addEventListener('mouseup', (up) => setSelection(readRef.current(up)), { capture: true, once: true })
     },

@@ -82,6 +82,16 @@ describe('quote selection', () => {
     expect(result.current.selection).toBeNull()
     outside.remove()
   })
+
+  it('ignores Ctrl+click so macOS context-menu clicks do not reopen the selection popover', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const { result } = renderHook(() => useQuoteSelection(() => ({ text: 'quoted' }), 'key'))
+    act(() => result.current.onMouseDown({ button: 0, ctrlKey: true, currentTarget: root } as unknown as MouseEvent<HTMLElement>))
+    act(() => { document.dispatchEvent(new MouseEvent('mouseup')) })
+    expect(result.current.selection).toBeNull()
+    root.remove()
+  })
 })
 
 describe('isPointInRange', () => {

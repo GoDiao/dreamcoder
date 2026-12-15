@@ -42,8 +42,23 @@ type WorkspaceChatContextStore = {
   clearSession: (sessionId: string) => void
 }
 
+function hashText(value: string) {
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    h1 = Math.imul(h1 ^ code, 0x01000193)
+    h2 = Math.imul(h2 ^ (code + index), 0x85ebca6b)
+  }
+  return `${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${value.length}`
+}
+
 function makeReferenceId(reference: Omit<WorkspaceChatReference, 'id'>) {
   if (reference.kind === 'browser' || reference.kind === 'artifact-edit') return getReferenceDedupKey(reference)
+  if (reference.kind === 'chat-selection') {
+    const content = `${reference.note?.trim() ?? ''}\0${reference.quote?.trim() ?? ''}`
+    return `${reference.kind}:${reference.path}:${reference.messageId ?? 'message'}:${hashText(content)}`
+  }
   const linePart = reference.lineStart
     ? `${reference.lineStart}-${reference.lineEnd ?? reference.lineStart}`
     : reference.messageId ?? 'file'

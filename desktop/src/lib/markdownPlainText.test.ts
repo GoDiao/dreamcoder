@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { markdownToPlainText } from './markdownPlainText'
 
 describe('markdownToPlainText', () => {
-  it('strips markdown formatting while preserving readable plain text', () => {
+  it('strips markdown formatting while preserving lists, links, and readable plain text', () => {
     const source = [
       '# Title **bold**',
       '',
@@ -20,13 +20,44 @@ describe('markdownToPlainText', () => {
       [
         'Title bold',
         '',
-        'Use const a = 1 and docs with italic text.',
+        'Use const a = 1 and docs (https://example.com) with italic text.',
         '',
-        'first item',
-        'second item',
+        '- first item',
+        '- second item',
         '',
         'export const x = 42',
       ].join('\n'),
+    )
+  })
+
+  it('preserves ordered list numbering, custom start values, and nested list indentation', () => {
+    const source = [
+      '3. Third step',
+      '4. Fourth step',
+      '   - Sub bullet A',
+      '   - Sub bullet B',
+      '     1. Deep step one',
+      '     2. Deep step two',
+      '5. Fifth step',
+    ].join('\n')
+
+    expect(markdownToPlainText(source)).toBe(
+      [
+        '3. Third step',
+        '4. Fourth step',
+        '  - Sub bullet A',
+        '  - Sub bullet B',
+        '    1. Deep step one',
+        '    2. Deep step two',
+        '5. Fifth step',
+      ].join('\n'),
+    )
+  })
+
+  it('formats markdown links as text (url) without duplicating bare urls', () => {
+    const source = 'Read [Documentation](https://example.com/docs) or visit <https://example.com/raw>.'
+    expect(markdownToPlainText(source)).toBe(
+      'Read Documentation (https://example.com/docs) or visit https://example.com/raw.',
     )
   })
 
