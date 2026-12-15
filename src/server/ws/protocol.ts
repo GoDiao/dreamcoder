@@ -94,16 +94,10 @@ export type AttachmentRef = {
   quote?: string
 }
 
-/** An attachment's path and selected line range, as the @-mention text carries them. */
 export type AttachmentLocation = Pick<AttachmentRef, 'lineStart' | 'lineEnd'> & {
   path: string
 }
 
-/**
- * Formats a file attachment as the @-mention the desktop prefixes to the message and the
- * server writes to the transcript (`@"path"`, or `@"path#L10-12"` for a selection).
- * Both sides must produce the same text or rewinding to the prompt no longer matches it.
- */
 export function formatAttachmentMention(attachment: AttachmentLocation): string {
   const { path, lineStart, lineEnd } = attachment
   if (!lineStart) return `@"${path}"`

@@ -193,6 +193,7 @@
 
 ### T-INJ-11 后台任务完成通知作为新一轮的用户消息发出，只有裸 XML，没有「这不是用户输入」的说明
 
+- 状态：已修复（#315）：后台任务通知在入队时（`src/utils/messageQueueManager.ts` 的 `enqueuePendingNotification`）统一加一句 `<notice>`，写明是自动通知、不是用户消息、不回答此前向用户提出的问题；打印模式的新一轮和轮中插入两条路径都会带上。
 - 类型：缺失
 - 严重程度：低
 - 体量：每个后台 agent 或后台命令结束一次；Bash 约 200 字符加路径，agent 带 `<result>` 全文
@@ -264,6 +265,7 @@
 
 ### T-INJ-16 verification 子 agent 每个工具批次都重复一次 222 字符的 CRITICAL 提醒
 
+- 状态：已修复（#316）：子 agent 每次运行只发一次（即改法方向里「只在子 agent 第一次请求时发」）。发送前检查最后一条用户消息之后是否已有这条提醒，有就不再发；新的用户消息（如继续该子 agent）之后再发一次。
 - 类型：优化
 - 严重程度：低
 - 体量：259 字符（含包装）× verification 子 agent 的每次请求
@@ -290,13 +292,14 @@
 
 ### T-INJ-18 中断时的工具结果说「用户现在不想做这个操作」，没说明工具可能已经部分执行
 
+- 状态：已修复（#314）：被停止的 Bash/PowerShell 命令（`ShellError.interrupted`）和抛出 `AbortError` 的工具，结果在中断标记后追加一句「It may have partly run before it was stopped: check the current state before running it again.」。只等待后台任务的 TaskOutput 被停止时不加这句，改用「The wait was interrupted. The task keeps running.」——它等待的任务并未随之停止。未执行就被取消的工具仍只发 `CANCEL_MESSAGE`。
 - 类型：优化
 - 严重程度：低
 - 体量：126 字符 × 被中断的工具数，加 29/42 字符的中断标记
 - 现状：
-  - 正在执行的工具被中断时，结果是 `CANCEL_MESSAGE`「The user doesn't want to take this action right now. STOP what you are doing and wait ...」（`src/services/tools/toolExecution.ts:416-450`；`messages.ts:215-216`）。
-  - 未执行的工具结果是「Interrupted by user」（`src/query.ts:124-149`，`1015-1030`）。
-  - 之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
+  - 已经被停止的 Bash/PowerShell 命令返回 `Exit code 137`、中断标记和它已经产生的输出（`BashTool.tsx:718` 抛 `ShellError`，`toolExecution.ts:1693` 经 `formatError` 生成结果），但没有任何一句说明它可能已经执行了一半。
+  - `CANCEL_MESSAGE`「The user doesn't want to take this action right now. STOP what you are doing and wait ...」（`src/services/tools/toolExecution.ts:416-450`）是给**从未开始**的工具用的；抛 `AbortError` 的工具（如 AgentTool、WebFetch）只拿到中断标记。
+  - 未执行的工具结果是「Interrupted by user」（`src/query.ts:124-149`，`1015-1030`），之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
 - 场景：Bash 跑 `npm install && npm run migrate` 时用户停止，迁移已执行一半。模型看到的文字暗示动作没发生，下一轮可能直接重跑迁移（推断）。
 - 参考：Codex 的 `<turn_aborted>`：「The user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.」（`codex:core/src/context/turn_aborted.rs:11-13`）。ZCode 标记与 DreamCoder 相同，被取消的工具统一用 `REJECT_MESSAGE` 文字（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/interrupt-marker.ts:11-16`）。
 - 改法方向：Bash 等有副作用的工具被中断时，结果补一句「命令可能已部分执行，继续前先检查状态」。

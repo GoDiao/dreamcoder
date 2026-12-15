@@ -840,7 +840,9 @@ export async function getAttachments(
       getAgentPendingMessageAttachments(toolUseContext),
     ),
     maybe('critical_system_reminder', () =>
-      Promise.resolve(getCriticalSystemReminderAttachment(toolUseContext)),
+      Promise.resolve(
+        getCriticalSystemReminderAttachment(toolUseContext, messages),
+      ),
     ),
     ...(feature('COMPACTION_REMINDERS')
       ? [
@@ -1481,14 +1483,39 @@ export function getMcpInstructionsDeltaAttachment(
   return [{ type: 'mcp_instructions_delta', ...delta }]
 }
 
-function getCriticalSystemReminderAttachment(
+export function getCriticalSystemReminderAttachment(
   toolUseContext: ToolUseContext,
+  messages: Message[] | undefined,
 ): Attachment[] {
   const reminder = toolUseContext.criticalSystemReminder_EXPERIMENTAL
-  if (!reminder) {
+  if (
+    !reminder ||
+    hasCriticalSystemReminderForCurrentTurn(messages)
+  ) {
     return []
   }
   return [{ type: 'critical_system_reminder', content: reminder }]
+}
+
+function hasCriticalSystemReminderForCurrentTurn(
+  messages: Message[] | undefined,
+): boolean {
+  if (!messages) {
+    return false
+  }
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (
+      message?.type === 'attachment' &&
+      message.attachment.type === 'critical_system_reminder'
+    ) {
+      return true
+    }
+    if (message && isHumanTurn(message)) {
+      return false
+    }
+  }
+  return false
 }
 
 function getOutputStyleAttachment(): Attachment[] {
