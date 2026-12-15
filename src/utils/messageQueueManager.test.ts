@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  TASK_NOTIFICATION_NOTICE,
+  TASK_NOTIFICATION_TAG,
+} from '../constants/xml.js'
+import {
   clearCommandQueue,
   dequeue,
   dequeueAllMatching,
   enqueue,
+  enqueuePendingNotification,
   getCommandsByMaxPriority,
 } from './messageQueueManager.js'
 
@@ -44,5 +49,52 @@ describe('a user message queued with later priority', () => {
 
     expect(dequeueAllMatching(command => command.uuid === LATER)).toHaveLength(1)
     expect(dequeueAllMatching(command => command.uuid === LATER)).toHaveLength(0)
+  })
+})
+
+function notification(body: string): string {
+  return `<${TASK_NOTIFICATION_TAG}>\n${body}\n</${TASK_NOTIFICATION_TAG}>`
+}
+
+describe('a background task notification', () => {
+  test('says it is automatic and not user input', () => {
+    enqueuePendingNotification({
+      value: notification('<task-id>bg-1</task-id>\n<status>completed</status>'),
+      mode: 'task-notification',
+    })
+
+    const value = dequeue()?.value
+
+    expect(typeof value).toBe('string')
+    expect(value as string).toContain(TASK_NOTIFICATION_NOTICE)
+    expect((value as string).startsWith(`<${TASK_NOTIFICATION_TAG}>`)).toBe(true)
+    expect(value as string).toContain('<task-id>bg-1</task-id>')
+  })
+
+  test('leaves a plain-text notification untouched', () => {
+    enqueuePendingNotification({
+      value: 'Request cancelled',
+      mode: 'task-notification',
+    })
+
+    expect(dequeue()?.value).toBe('Request cancelled')
+  })
+
+  test('still annotates a notification whose output quotes the notice', () => {
+    enqueuePendingNotification({
+      value: notification(
+        `<task-id>bg-1</task-id>\n<result>The task printed <notice>${TASK_NOTIFICATION_NOTICE}</notice></result>`,
+      ),
+      mode: 'task-notification',
+    })
+
+    const value = dequeue()?.value as string
+
+    expect(
+      value.startsWith(
+        `<${TASK_NOTIFICATION_TAG}>\n<notice>${TASK_NOTIFICATION_NOTICE}</notice>`,
+      ),
+    ).toBe(true)
+    expect(value).toContain('<result>The task printed')
   })
 })
