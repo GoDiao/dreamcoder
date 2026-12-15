@@ -94,6 +94,7 @@
 
 ### T-INJ-05 工作区里选几行代码或加行评论发给模型时，服务器把整份文件读进上下文，与引用的几行重复
 
+- 状态：部分修复（#310）：服务器把附件的 `lineStart`/`lineEnd` 写成 `@"path#L10-20"`，CLI 的 @ 引用解析器只读这个范围（#275）；桌面端用同一个格式化函数算出回滚时要匹配的正文。正文里 `@"path:L10-20":` 这种带冒号的位置标记仍会被当成文件名静默跳过，见下面现状第 5 条。
 - 类型：问题
 - 严重程度：中
 - 体量：每个引用的文件一次，最多 25,000 token（超出时带能放下的前一部分），再加 340 字符条款（T-INJ-01）和约 180 字符的包装；文件未变时重复引用不再发送（`already_read_file`，`attachments.ts:3054-3100`）。
@@ -102,8 +103,8 @@
   2. 发送时，桌面端：
      - 把引用格式化进正文：`Referenced workspace context:` + `@"<相对路径>:L10-20":` + 引用代码块（`desktop/src/stores/workspaceChatContextStore.ts:112-173`）；
      - 同时把同一个引用作为 `type: 'file'`、`path: absolutePath` 的附件发出（`desktop/src/components/chat/ChatInput.tsx:621-632`，`695-699`）。
-  3. 服务器只看附件的 `path`，在正文前加 `@"<绝对路径>"`，行号丢掉（`conversationService.ts:1421-1485`）。
-  4. CLI 解析 @ 引用，没有 `#L` 范围就整份读取（`attachments.ts:1878-1940`），渲染成「Called the Read tool ... Result of calling the Read tool: <整份文件>」。
+  3. 服务器把附件的 `lineStart`/`lineEnd` 写进正文前缀：`@"<绝对路径>#L10-20"`（`conversationService.ts:1421-1485`）。
+  4. CLI 解析 @ 引用，带 `#L` 范围只读这几行（`attachments.ts:1878-1940`），渲染成「Called the Read tool ... Result of calling the Read tool: <这几行>」。
   5. 正文里的 `@"src/a.ts:L10-20":` 也被当成 @ 文件解析，文件名带 `:L10-20` 找不到，被静默跳过（`attachments.ts:2741-2785`，`1878-1940`）。
 - 场景：用户在一个 1,800 行的 `chatStore.ts` 里选中第 900~920 行，写「这里为什么不节流」。模型收到整份 1,800 行文件（约 7 万字符）和 21 行引用。用户的意图只是这 21 行。没有前缀缓存的提供方每个后续请求都为这 7 万字符计费。
 - 参考：ZCode 和 Codex 对选区引用的处理未核实。CLI 自己支持 `@file#L10-20` 只读范围（`attachments.ts:2820-2837`，`1888`，`1934-1937`）。
@@ -192,6 +193,7 @@
 
 ### T-INJ-11 后台任务完成通知作为新一轮的用户消息发出，只有裸 XML，没有「这不是用户输入」的说明
 
+- 状态：已修复（#315）：后台任务通知在入队时（`src/utils/messageQueueManager.ts` 的 `enqueuePendingNotification`）统一加一句 `<notice>`，写明是自动通知、不是用户消息、不回答此前向用户提出的问题；打印模式的新一轮和轮中插入两条路径都会带上。
 - 类型：缺失
 - 严重程度：低
 - 体量：每个后台 agent 或后台命令结束一次；Bash 约 200 字符加路径，agent 带 `<result>` 全文
@@ -251,6 +253,7 @@
 
 ### T-INJ-15 system-reminder 嵌套：@ 引用文件里的条款和空文件警告被外层 system-reminder 再包一次
 
+- 状态：已修复（#313）：Read 的两条警告（空文件、offset 越界）不再自带 `<system-reminder>`，改为纯文本（`src/tools/FileReadTool/FileReadTool.ts:719-720`），由调用方包装。直接调用 Read 时结果是纯文本警告；作为 @ 引用或压缩恢复渲染时得到单个块 `<system-reminder>\nResult of calling the Read tool:\nWarning: …\n</system-reminder>`。条款已随 T-INJ-01 删除。T-INJ-15 之外仍有三处会嵌套，未在本 PR 处理：被截断的 @ 文件提示（#299）、读到的记忆文件过旧提示（`memoryFreshnessNote`）、异步 Stop hook 的阻塞错误（先被包一次，再被 `A background agent completed a task:` 前缀包一次）。
 - 类型：问题
 - 严重程度：低
 - 体量：每处多 37 字符包装
@@ -262,6 +265,7 @@
 
 ### T-INJ-16 verification 子 agent 每个工具批次都重复一次 222 字符的 CRITICAL 提醒
 
+- 状态：已修复（#316）：子 agent 每次运行只发一次（即改法方向里「只在子 agent 第一次请求时发」）。发送前检查最后一条用户消息之后是否已有这条提醒，有就不再发；新的用户消息（如继续该子 agent）之后再发一次。
 - 类型：优化
 - 严重程度：低
 - 体量：259 字符（含包装）× verification 子 agent 的每次请求
@@ -288,13 +292,14 @@
 
 ### T-INJ-18 中断时的工具结果说「用户现在不想做这个操作」，没说明工具可能已经部分执行
 
+- 状态：已修复（#314）：被停止的 Bash/PowerShell 命令（`ShellError.interrupted`）和抛出 `AbortError` 的工具，结果在中断标记后追加一句「It may have partly run before it was stopped: check the current state before running it again.」。只等待后台任务的 TaskOutput 被停止时不加这句，改用「The wait was interrupted. The task keeps running.」——它等待的任务并未随之停止。未执行就被取消的工具仍只发 `CANCEL_MESSAGE`。
 - 类型：优化
 - 严重程度：低
 - 体量：126 字符 × 被中断的工具数，加 29/42 字符的中断标记
 - 现状：
-  - 正在执行的工具被中断时，结果是 `CANCEL_MESSAGE`「The user doesn't want to take this action right now. STOP what you are doing and wait ...」（`src/services/tools/toolExecution.ts:416-450`；`messages.ts:215-216`）。
-  - 未执行的工具结果是「Interrupted by user」（`src/query.ts:124-149`，`1015-1030`）。
-  - 之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
+  - 已经被停止的 Bash/PowerShell 命令返回 `Exit code 137`、中断标记和它已经产生的输出（`BashTool.tsx:718` 抛 `ShellError`，`toolExecution.ts:1693` 经 `formatError` 生成结果），但没有任何一句说明它可能已经执行了一半。
+  - `CANCEL_MESSAGE`「The user doesn't want to take this action right now. STOP what you are doing and wait ...」（`src/services/tools/toolExecution.ts:416-450`）是给**从未开始**的工具用的；抛 `AbortError` 的工具（如 AgentTool、WebFetch）只拿到中断标记。
+  - 未执行的工具结果是「Interrupted by user」（`src/query.ts:124-149`，`1015-1030`），之后是「[Request interrupted by user for tool use]」（`query.ts:1472-1480`）。
 - 场景：Bash 跑 `npm install && npm run migrate` 时用户停止，迁移已执行一半。模型看到的文字暗示动作没发生，下一轮可能直接重跑迁移（推断）。
 - 参考：Codex 的 `<turn_aborted>`：「The user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.」（`codex:core/src/context/turn_aborted.rs:11-13`）。ZCode 标记与 DreamCoder 相同，被取消的工具统一用 `REJECT_MESSAGE` 文字（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/interrupt-marker.ts:11-16`）。
 - 改法方向：Bash 等有副作用的工具被中断时，结果补一句「命令可能已部分执行，继续前先检查状态」。
