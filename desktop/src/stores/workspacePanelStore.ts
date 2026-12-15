@@ -132,7 +132,7 @@ type WorkspacePanelStore = {
   syncSideChats: (sessionId: string) => Promise<void>
 }
 
-type WorkspaceTabPatch = { url?: string; title?: string; shell?: string; root?: string; artifact?: BrowserTabArtifact }
+type WorkspaceTabPatch = { url?: string; title?: string; shell?: string; root?: string; artifact?: BrowserTabArtifact; revision?: number }
 
 const PANEL_STORAGE_KEY = 'dreamcoder-workspace-panels'
 const MAX_RECENT_FILES = 8
@@ -248,7 +248,7 @@ function isSameTarget(tab: WorkspaceTab, target: WorkspaceTabTarget) {
     case 'file':
       return tab.kind === 'file' && tab.path === target.path && tab.sessionId === target.sessionId
     case 'uiPage':
-      return tab.kind === 'uiPage' && tab.pageId === target.pageId && tab.revision === target.revision && tab.sessionId === target.sessionId
+      return tab.kind === 'uiPage' && tab.pageId === target.pageId && tab.sessionId === target.sessionId
     case 'sideChat':
       return tab.kind === 'sideChat' && tab.sessionId === target.sessionId
     case 'task':
@@ -493,9 +493,16 @@ export const useWorkspacePanelStore = create<WorkspacePanelStore>((set, get) => 
     const existing = panel.tabs.find((tab) => isSameTarget(tab, target))
     const active = panel.tabs.find((tab) => tab.id === panel.activeTabId)
     const replaced = !fromSideChat && active?.kind === 'launcher' && target.kind !== 'launcher' ? active : null
-    const tab = existing ?? createTab(target, panel.tabs)
+    const updated = existing && existing.kind === 'uiPage' && target.kind === 'uiPage'
+      ? (existing.revision === target.revision && existing.title === target.title
+          ? existing
+          : { ...existing, revision: target.revision, title: target.title })
+      : existing
+    const tab = updated ?? createTab(target, panel.tabs)
     const tabs = existing
-      ? panel.tabs.filter((candidate) => candidate !== replaced)
+      ? panel.tabs
+          .filter((candidate) => candidate !== replaced)
+          .map((candidate) => candidate === existing ? tab : candidate)
       : replaced
         ? panel.tabs.map((candidate) => candidate === replaced ? tab : candidate)
         : [...panel.tabs, tab]
