@@ -87,7 +87,7 @@ export const getGitStatus = memoize(async (): Promise<string | null> => {
     const truncatedStatus =
       status.length > MAX_STATUS_CHARS
         ? status.substring(0, MAX_STATUS_CHARS) +
-          '\n... (truncated because it exceeds 2k characters. If you need more information, run "git status" using BashTool)'
+          '\n... (truncated because it exceeds 2k characters. If you need more information, run "git status" using the Bash tool)'
         : status
 
     logForDiagnosticsNoPII('info', 'git_status_completed', {
