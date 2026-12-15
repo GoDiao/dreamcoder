@@ -52,7 +52,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
 
 ### 通道：sidecar 与主进程
 
-**做法**：主进程生成 32 字节随机令牌，拉起 sidecar 时通过标准输入管道写入一次（`desktop/electron/sidecar.ts` 现在的标准输入是 `ignore`，改成管道）。sidecar 读到后只放在内存里，不写环境变量、文件或命令行。sidecar 开 `/browser-host` WebSocket，只接受回环客户端且令牌匹配。主进程去连。
+**做法**：主进程每次启动时生成一对 32 字节随机令牌（`browserHostToken` 与 `desktopToken`），拉起 sidecar（带 `--desktop-auth`）时以空格分隔通过标准输入管道写入一次（`desktop/electron/sidecar.ts`）。sidecar 读到后只放在内存里，不写环境变量、文件或命令行，并同时在内存中生成独立的每启动 `proxyToken` 供 CLI 子进程调用本地 `/proxy/` 使用。sidecar 开 `/browser-host` WebSocket，只接受回环客户端且 `browserHostToken` 匹配；主进程去连。桌面渲染进程通过 `shell:invoke` 获取 `desktopToken` 后，以 `Authorization: Bearer`（以及 WebSocket 升级请求的 `?token=`）与 sidecar 通信。
 
 - **方向**：sidecar 发命令（带请求编号），主进程回结果，并上报事件（导航、文档变化、对话框、view 登记与关闭）。
 - **断线**：进行中的请求全部以「连接断开，动作可能已经执行，先检查再重试」失败，**不重放**，因为没收到响应不等于动作没发生。主进程会重连连接本身；连接期间只允许一个，第二个连接被拒。单次调用 60 秒超时。
@@ -170,7 +170,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
 
 - **弹窗三档**：拒绝、本次允许、本会话信任。本会话信任保存在 sidecar 内存里，按会话记录，CLI 进程停止（含重启）时清空；用户点「停止」只取消待决弹窗，不清空信任。
 - **永久信任**：只在设置页管理。设置页列出已信任来源，可添加、删除，精确来源，不支持通配。存在 `<配置目录>/dreamcoder/browser-trust.json`，每次检查重读。设置页没有现成的浏览器区块（「清除浏览数据」在面板工具栏），列表放在「权限」页末尾。
-- **回复通道**：授权弹窗的选择和信任列表的增删，只经「渲染进程 → 主进程 → sidecar」的认证通道。sidecar 的开放接口（`/ws/<会话>` 的 `permission_response`、`/api/settings` 的写入）不接受这两类请求。原因：回环且没有 Origin 的请求被当作本地可信、不需要令牌（`h5AccessPolicy.ts` 的 `classifyH5Request`，`index.ts:155-246`），Agent 的 shell 否则可以自己批准自己的授权。H5 不能回复浏览器授权，与 #189「浏览器控制只在桌面端」一致。
+- **回复通道**：授权弹窗的选择和信任列表的增删，只经「渲染进程 → 主进程 → sidecar」的认证通道。sidecar 的开放接口（`/ws/<会话>` 的 `permission_response`、`/api/settings` 的写入）不接受这两类请求。桌面模式下 sidecar 要求所有受保护的回环请求携带启动时经标准输入下发的 `desktopToken` 且浏览器 `Origin` 仅信任桌面端来源（`dreamcoder://localhost` 或显式配置的回环开发地址），本地代理路由 `/proxy/` 则校验独立的每启动 `proxyToken`，Agent 的 shell 与任意本地网页均不再被当作本地可信桌面端；同时浏览器授权继续只走主进程认证通道作为纵深防御。H5 不能回复浏览器授权，与 #189「浏览器控制只在桌面端」一致。
 - **导航到未信任来源**：针对目标来源弹同一个窗；重定向落到未信任来源时，该来源上的操作暂停并弹窗（读不受影响）。
 - **待决授权的合并**：待决授权按（会话，来源，动作，是否仅一次）合并。同一来源上两个不同的动作显示两张卡，一次回复只结清自己那一张。
 - **本地页面里的外部 iframe**：`inspect` 返回 `frames`，即页面所有 frame 里去重后的非本地 http(s) 来源（`desktop/electron/browserHost.ts` 的 `embeddedOrigins`，不含顶层来源）。页面本身是本地的、又嵌了外部 frame 时，每个需要授权的操作（`click`、`type`、`press_key`、`back`、`evaluate`）依次为每个 frame 来源申请授权。这些授权只管这一次操作：卡片上没有「本会话信任」（`allowSession` 为 false，sidecar 也忽略 `session` 回复），不写永久信任列表，Bypass 模式下也每次都问；已经信任的来源（永久或本会话）不再问。等待之后重新 inspect，文档代数、来源或 frame 列表变了，就以 `target_changed` 失败，不执行。顶层是外部页面、又嵌了第三方 frame 时不变：授权对象是顶层来源，等待后只核对代数与来源。

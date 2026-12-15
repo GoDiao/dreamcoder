@@ -63,8 +63,6 @@ async function startRemoteServer(options: {
   authRequired?: boolean
   desktopAuth?: boolean
   desktopToken?: string | null
-  proxyToken?: string | null
-  trustedDesktopOrigins?: ReadonlySet<string>
   stdinStream?: ReadableStream<Uint8Array> | null
 } = {}): Promise<void> {
   if (options.authRequired) {
@@ -77,8 +75,6 @@ async function startRemoteServer(options: {
   server = startServer(port, '0.0.0.0', {
     ...(options.desktopAuth !== undefined ? { desktopAuth: options.desktopAuth } : {}),
     ...(options.desktopToken !== undefined ? { desktopToken: options.desktopToken } : {}),
-    ...(options.proxyToken !== undefined ? { proxyToken: options.proxyToken } : {}),
-    ...(options.trustedDesktopOrigins ? { trustedDesktopOrigins: options.trustedDesktopOrigins } : {}),
     ...(options.stdinStream !== undefined ? { stdinStream: options.stdinStream } : {}),
   })
   baseUrl = `http://127.0.0.1:${port}`
@@ -92,8 +88,6 @@ async function restartRemoteServer(options: {
   authRequired?: boolean
   desktopAuth?: boolean
   desktopToken?: string | null
-  proxyToken?: string | null
-  trustedDesktopOrigins?: ReadonlySet<string>
   stdinStream?: ReadableStream<Uint8Array> | null
 } = {}): Promise<void> {
   server?.stop(true)
@@ -899,6 +893,20 @@ describe('remote H5 auth and CORS integration', () => {
     expect(desktopPreflight.status).toBe(204)
     expect(desktopPreflight.headers.get('Access-Control-Allow-Origin')).toBe('dreamcoder://localhost')
 
+    const desktopStatusViaQuery = await fetch(`${baseUrl}/api/status?token=${desktopToken}`, {
+      headers: {
+        Origin: 'dreamcoder://localhost',
+      },
+    })
+    expect(desktopStatusViaQuery.status).toBe(403)
+
+    const desktopFileViaQuery = await fetch(`${baseUrl}/api/filesystem/file?path=%2Ftmp%2Fnonexistent.png&token=${desktopToken}`, {
+      headers: {
+        Origin: 'dreamcoder://localhost',
+      },
+    })
+    expect(desktopFileViaQuery.status).toBe(403)
+
     const desktopStatus = await fetch(`${baseUrl}/api/status`, {
       headers: {
         Origin: 'dreamcoder://localhost',
@@ -959,6 +967,28 @@ describe('remote H5 auth and CORS integration', () => {
       body: JSON.stringify({ model: 'test', messages: [] }),
     })
     expect(unauthProxy.status).toBe(403)
+
+    const wrongTokenProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': '0'.repeat(64),
+      },
+      body: JSON.stringify({ model: 'test', messages: [] }),
+    })
+    expect(wrongTokenProxy.status).toBe(403)
+
+    const validProxyToken = ProviderService.getProxyToken()
+    expect(validProxyToken).toMatch(/^[0-9a-f]{64}$/)
+    const validTokenProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': validProxyToken!,
+      },
+      body: JSON.stringify({ model: 'test', messages: [] }),
+    })
+    expect(validTokenProxy.status).toBe(400)
 
     const healthCrossOrigin = await fetch(`${baseUrl}/health`, {
       headers: { Origin: 'https://evil.example' },

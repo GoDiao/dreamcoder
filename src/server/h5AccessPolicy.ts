@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { parseBearerToken, tokensEqual } from './middleware/auth.js'
 
 export const UI_PAGE_ROUTE_PREFIX = '/ui-pages/'
 
@@ -57,7 +57,9 @@ export function isLocalNonBrowserRequest(clientAddress: string | null, origin: s
   return Boolean(clientAddress) && isLoopbackHost(clientAddress!) && !origin
 }
 
-export function getTrustedDesktopOrigins(devUrl = process.env.DREAMCODER_ELECTRON_DEV_URL): ReadonlySet<string> {
+export function resolveTrustedDesktopOrigins(
+  devUrl = process.env.DREAMCODER_ELECTRON_DEV_URL,
+): ReadonlySet<string> {
   const origins = new Set<string>([DESKTOP_APP_ORIGIN])
   if (!devUrl) {
     return origins
@@ -66,8 +68,14 @@ export function getTrustedDesktopOrigins(devUrl = process.env.DREAMCODER_ELECTRO
     const parsed = new URL(devUrl)
     if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopbackHost(parsed.hostname)) {
       origins.add(parsed.origin)
+    } else {
+      console.warn(`[server] Ignoring non-loopback DREAMCODER_ELECTRON_DEV_URL: ${devUrl}`)
     }
-  } catch {
+  } catch (error) {
+    console.warn(
+      `[server] Ignoring invalid DREAMCODER_ELECTRON_DEV_URL "${devUrl}":`,
+      error instanceof Error ? error.message : String(error),
+    )
   }
   return origins
 }
@@ -79,51 +87,44 @@ export function isTrustedDesktopOrigin(
   if (!origin) {
     return false
   }
-  const allowed = trustedOrigins ?? getTrustedDesktopOrigins()
+  const allowed = trustedOrigins ?? resolveTrustedDesktopOrigins()
   return allowed.has(origin)
 }
 
+function isWebSocketUpgradeRequest(request: Request, url: URL): boolean {
+  if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    return false
+  }
+  return url.pathname.startsWith('/ws/') || url.pathname === '/terminal'
+}
+
+function extractBearerToken(request: Request): string | null {
+  const parsed = parseBearerToken(request.headers.get('Authorization'))
+  if (!parsed.valid || !parsed.token) {
+    return null
+  }
+  const trimmed = parsed.token.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
 function extractRequestToken(request: Request, url: URL): string | null {
-  const authHeader = request.headers.get('Authorization')
-  if (authHeader) {
-    const spaceIndex = authHeader.indexOf(' ')
-    if (spaceIndex > 0) {
-      const scheme = authHeader.slice(0, spaceIndex)
-      const token = authHeader.slice(spaceIndex + 1).trim()
-      if (scheme === 'Bearer' && token.length > 0) {
-        return token
-      }
-    }
+  const bearer = extractBearerToken(request)
+  if (bearer) {
+    return bearer
+  }
+  if (!isWebSocketUpgradeRequest(request, url)) {
+    return null
   }
   const queryToken = url.searchParams.get('token')?.trim()
   return queryToken && queryToken.length > 0 ? queryToken : null
 }
 
-function tokensEqual(expected: string, actual: string): boolean {
-  const left = Buffer.from(expected)
-  const right = Buffer.from(actual)
-  return left.length === right.length && timingSafeEqual(left, right)
-}
-
-export function isTrustedDesktopPreflight(
-  request: Request,
-  context: H5RequestContext,
-): boolean {
-  if (request.method !== 'OPTIONS') {
-    return false
-  }
-  if (!context.clientAddress || !isLoopbackHost(context.clientAddress)) {
-    return false
-  }
-  return isTrustedDesktopOrigin(request.headers.get('Origin'), context.trustedDesktopOrigins)
-}
-
-function extractProxyToken(request: Request, url: URL): string | null {
+function extractProxyToken(request: Request): string | null {
   const apiKey = request.headers.get('x-api-key')?.trim()
   if (apiKey && apiKey.length > 0) {
     return apiKey
   }
-  return extractRequestToken(request, url)
+  return extractBearerToken(request)
 }
 
 export function classifyH5Request(
@@ -147,15 +148,20 @@ export function classifyH5Request(
       return 'internal-sdk'
     }
     if (context.proxyToken) {
-      const presentedProxyToken = extractProxyToken(request, url)
+      const presentedProxyToken = extractProxyToken(request)
       if (presentedProxyToken && tokensEqual(context.proxyToken, presentedProxyToken)) {
         return 'internal-sdk'
       }
     }
   }
 
-  if (origin && !isTrustedDesktopOrigin(origin, context.trustedDesktopOrigins)) {
-    return 'h5-browser'
+  if (origin) {
+    if (!isTrustedDesktopOrigin(origin, context.trustedDesktopOrigins)) {
+      return 'h5-browser'
+    }
+    if (request.method === 'OPTIONS') {
+      return 'local-trusted'
+    }
   }
 
   if (enforceDesktopToken) {
@@ -211,10 +217,6 @@ export function shouldBlockDisabledH5Access({
   }
 
   if (!isH5ProtectedCapabilityPath(url.pathname)) {
-    return false
-  }
-
-  if (isTrustedDesktopPreflight(request, context)) {
     return false
   }
 

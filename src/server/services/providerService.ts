@@ -271,6 +271,16 @@ export class ProviderService {
     })
   }
 
+  async getActiveProxyAuthEnv(): Promise<Record<string, string> | null> {
+    const proxyToken = ProviderService.proxyToken
+    if (!proxyToken) return null
+    const index = await this.readIndex()
+    if (!index.activeId) return null
+    const provider = index.providers.find((entry) => entry.id === index.activeId)
+    if (!provider || (provider.apiFormat ?? 'anthropic') === 'anthropic') return null
+    return { ANTHROPIC_API_KEY: proxyToken }
+  }
+
   async getProviderRuntimeEnv(id: string, modelId?: string): Promise<Record<string, string>> {
     const provider = await this.getProvider(id)
     const env = this.buildManagedEnv(provider, {

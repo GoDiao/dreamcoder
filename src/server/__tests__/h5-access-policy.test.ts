@@ -1,11 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import {
   classifyH5Request,
   DESKTOP_APP_ORIGIN,
-  getTrustedDesktopOrigins,
   isLoopbackHost,
   isTrustedDesktopOrigin,
-  isTrustedDesktopPreflight,
+  resolveTrustedDesktopOrigins,
   shouldBlockDisabledH5Access,
   shouldRequireH5Token,
 } from '../h5AccessPolicy.js'
@@ -85,12 +84,23 @@ describe('h5AccessPolicy', () => {
     expect(isTrustedDesktopOrigin('http://[::1]:3000')).toBe(false)
     expect(isTrustedDesktopOrigin('https://evil.example.com')).toBe(false)
 
-    const withDev = getTrustedDesktopOrigins('http://localhost:1420/app')
+    const withDev = resolveTrustedDesktopOrigins('http://localhost:1420/app')
     expect(isTrustedDesktopOrigin('http://localhost:1420', withDev)).toBe(true)
     expect(isTrustedDesktopOrigin('http://localhost:8080', withDev)).toBe(false)
 
-    const withRemoteDev = getTrustedDesktopOrigins('https://evil.example.com')
-    expect(isTrustedDesktopOrigin('https://evil.example.com', withRemoteDev)).toBe(false)
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const withRemoteDev = resolveTrustedDesktopOrigins('https://evil.example.com')
+      expect(isTrustedDesktopOrigin('https://evil.example.com', withRemoteDev)).toBe(false)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      const withInvalidDev = resolveTrustedDesktopOrigins('://not-a-valid-url')
+      expect(withInvalidDev.has(DESKTOP_APP_ORIGIN)).toBe(true)
+      expect(withInvalidDev.size).toBe(1)
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 
   test('keeps desktop app requests to loopback tokenless when desktop token is not enforced', () => {
@@ -160,13 +170,35 @@ describe('h5AccessPolicy', () => {
     })
     expect(classifyH5Request(validBearer, new URL(validBearer.url), desktopAuthContext)).toBe('local-trusted')
 
-    const validQuery = req(`http://127.0.0.1:3456/ws/session-1?token=${desktopToken}`, {
+    const wsQueryWithoutUpgrade = req(`http://127.0.0.1:3456/ws/session-1?token=${desktopToken}`, {
       headers: { Origin: DESKTOP_APP_ORIGIN },
     })
-    expect(classifyH5Request(validQuery, new URL(validQuery.url), desktopAuthContext)).toBe('local-trusted')
+    expect(classifyH5Request(wsQueryWithoutUpgrade, new URL(wsQueryWithoutUpgrade.url), desktopAuthContext)).toBe('h5-browser')
 
-    const validSubresourceNoOrigin = req(`http://127.0.0.1:3456/api/filesystem/file?path=%2Ftmp%2Fa.png&token=${desktopToken}`)
-    expect(classifyH5Request(validSubresourceNoOrigin, new URL(validSubresourceNoOrigin.url), desktopAuthContext)).toBe('local-trusted')
+    const validWsQuery = req(`http://127.0.0.1:3456/ws/session-1?token=${desktopToken}`, {
+      headers: { Origin: DESKTOP_APP_ORIGIN, Upgrade: 'websocket' },
+    })
+    expect(classifyH5Request(validWsQuery, new URL(validWsQuery.url), desktopAuthContext)).toBe('local-trusted')
+
+    const validTerminalQuery = req(`http://127.0.0.1:3456/terminal?token=${desktopToken}`, {
+      headers: { Origin: DESKTOP_APP_ORIGIN, Upgrade: 'websocket' },
+    })
+    expect(classifyH5Request(validTerminalQuery, new URL(validTerminalQuery.url), desktopAuthContext)).toBe('local-trusted')
+
+    const restQueryToken = req(`http://127.0.0.1:3456/api/filesystem/file?path=%2Ftmp%2Fa.png&token=${desktopToken}`, {
+      headers: { Origin: DESKTOP_APP_ORIGIN },
+    })
+    expect(classifyH5Request(restQueryToken, new URL(restQueryToken.url), desktopAuthContext)).toBe('h5-browser')
+
+    const restQueryWithForgedUpgrade = req(`http://127.0.0.1:3456/api/filesystem/file?path=%2Ftmp%2Fa.png&token=${desktopToken}`, {
+      headers: { Origin: DESKTOP_APP_ORIGIN, Upgrade: 'websocket' },
+    })
+    expect(classifyH5Request(restQueryWithForgedUpgrade, new URL(restQueryWithForgedUpgrade.url), desktopAuthContext)).toBe('h5-browser')
+
+    const restBearerToken = req('http://127.0.0.1:3456/api/filesystem/file?path=%2Ftmp%2Fa.png', {
+      headers: { Origin: DESKTOP_APP_ORIGIN, Authorization: `Bearer ${desktopToken}` },
+    })
+    expect(classifyH5Request(restBearerToken, new URL(restBearerToken.url), desktopAuthContext)).toBe('local-trusted')
   })
 
   test('fails closed when desktop token is required but not yet loaded', () => {
@@ -238,7 +270,7 @@ describe('h5AccessPolicy', () => {
       method: 'OPTIONS',
       headers: { Origin: DESKTOP_APP_ORIGIN },
     })
-    expect(isTrustedDesktopPreflight(trustedPreflight, desktopAuthContext)).toBe(true)
+    expect(classifyH5Request(trustedPreflight, new URL(trustedPreflight.url), desktopAuthContext)).toBe('local-trusted')
     expect(shouldBlockDisabledH5Access({
       request: trustedPreflight,
       url: new URL(trustedPreflight.url),
@@ -251,7 +283,7 @@ describe('h5AccessPolicy', () => {
       method: 'OPTIONS',
       headers: { Origin: 'http://localhost:8080' },
     })
-    expect(isTrustedDesktopPreflight(untrustedPreflight, desktopAuthContext)).toBe(false)
+    expect(classifyH5Request(untrustedPreflight, new URL(untrustedPreflight.url), desktopAuthContext)).toBe('h5-browser')
     expect(shouldBlockDisabledH5Access({
       request: untrustedPreflight,
       url: new URL(untrustedPreflight.url),

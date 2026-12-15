@@ -1,6 +1,5 @@
 import type { BrowserHostChannel } from './hostChannel.js'
 
-const TOKEN_PATTERN = /^[0-9a-f]{64}$/
 const TOKEN_PAIR_PATTERN = /^([0-9a-f]{64}) ([0-9a-f]{64})$/
 const MAX_LINE_BYTES = 256
 
@@ -39,9 +38,6 @@ export async function readLaunchTokens(
         if (pairMatch) {
           return { browserHostToken: pairMatch[1]!, desktopToken: pairMatch[2]! }
         }
-        if (TOKEN_PATTERN.test(line)) {
-          return { browserHostToken: line, desktopToken: null }
-        }
         return { browserHostToken: null, desktopToken: null }
       }
     }
@@ -50,11 +46,6 @@ export async function readLaunchTokens(
     if (timer) clearTimeout(timer)
     reader.releaseLock()
   }
-}
-
-export async function readTokenLine(stream: ReadableStream<Uint8Array>): Promise<string | null> {
-  const { browserHostToken } = await readLaunchTokens(stream)
-  return browserHostToken
 }
 
 export function startLaunchTokenReader(
@@ -73,11 +64,4 @@ export function startLaunchTokenReader(
       console.error('[browser-host] could not read the channel token from stdin', error instanceof Error ? error.message : error)
     },
   )
-}
-
-export function startBrowserHostTokenReader(
-  channel: BrowserHostChannel,
-  stream: ReadableStream<Uint8Array> | null,
-): Promise<void> {
-  return startLaunchTokenReader(channel, stream)
 }

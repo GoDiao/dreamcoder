@@ -38,12 +38,12 @@ export function getApiUrl(pathOrUrl: string) {
     return new URL(pathOrUrl).toString()
   } catch {
     const normalizedPath = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
-    const url = new URL(`${baseUrl}${normalizedPath}`)
-    if (authToken) {
-      url.searchParams.set('token', authToken)
-    }
-    return url.toString()
+    return `${baseUrl}${normalizedPath}`
   }
+}
+
+export function getAuthHeaders(): Record<string, string> {
+  return authToken ? { Authorization: `Bearer ${authToken}` } : {}
 }
 
 export function setAuthToken(token: string | null) {
@@ -167,15 +167,10 @@ export function rawRecordDiagnosticEvent(event: {
 }
 
 function buildHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
+  return {
     'Content-Type': 'application/json',
+    ...getAuthHeaders(),
   }
-
-  if (authToken) {
-    headers.Authorization = `Bearer ${authToken}`
-  }
-
-  return headers
 }
 
 export const api = {

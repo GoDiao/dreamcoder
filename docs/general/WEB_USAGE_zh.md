@@ -22,7 +22,7 @@ bun install
 
 ## 日常启动
 
-如果两个服务仍在运行，直接打开 <http://127.0.0.1:1420/>。重启电脑或停止服务后，再按以下步骤启动，避免重复运行多套服务。
+默认情况下，本地后端不会把任意 `localhost` 或 `127.0.0.1` 浏览器页面当作受信任的桌面端。要在浏览器中使用 DreamCoder，需要启动后端、在本地终端开启 H5 访问并配置允许的浏览器来源，然后带上 `?h5Token=<token>` 打开页面。首次校验通过后，令牌会保存在浏览器的 `localStorage` 中，直到重新生成或关闭 H5 访问。避免重复启动多个后端实例。
 
 ### 终端 A 启动后端
 
@@ -32,27 +32,65 @@ cd /path/to/dreamcoder
 bun run src/server/index.ts --host 127.0.0.1 --port 3456
 ```
 
-看到以下日志表示后端已启动。保持终端 A 运行。
+（也可以运行 `bun run dev:server`。）看到以下日志表示后端已启动，保持终端 A 运行。
 
 ```text
 [Server] Claude Code API server running at http://127.0.0.1:3456
 ```
 
-### 终端 B 启动前端
+### 在本地终端开启 H5 访问
+
+在另一个本地终端中开启 H5 访问并获取令牌：
 
 ```bash
-cd /path/to/dreamcoder
-
-VITE_DESKTOP_SERVER_URL=http://127.0.0.1:3456 \
-  npm --prefix desktop run dev -- \
-  --host 127.0.0.1 --port 1420 --strictPort
+curl -fsS -X POST http://127.0.0.1:3456/api/h5-access/enable
 ```
 
-看到 Vite 输出访问地址后，打开 <http://127.0.0.1:1420/>，并保持终端 B 运行。`VITE_DESKTOP_SERVER_URL` 指定前端连接的后端地址，启动时应保留。
+响应会返回当前设置和一次性显示的 `token` 字段：
+
+```json
+{
+  "settings": {
+    "enabled": true,
+    "tokenPreview": "h5_xxxx...yyyy",
+    "allowedOrigins": [],
+    "publicBaseUrl": null
+  },
+  "token": "h5_..."
+}
+```
+
+将要打开的浏览器来源加入允许列表（由后端直接提供构建产物时为 `http://127.0.0.1:3456`，使用 Vite 开发服务器时为 `http://127.0.0.1:1420`）：
+
+```bash
+curl -fsS -X PUT http://127.0.0.1:3456/api/h5-access \
+  -H 'Content-Type: application/json' \
+  -d '{"allowedOrigins":["http://127.0.0.1:3456","http://127.0.0.1:1420"]}'
+```
+
+### 打开浏览器前端
+
+以下两种方式二选一：
+
+- **方式一：直接由后端提供构建好的前端（单进程）：**
+  先执行一次 `bun run build:desktop` 生成 `desktop/dist/`，然后在浏览器打开：
+  `http://127.0.0.1:3456/?h5Token=<token>`
+- **方式二：使用 Vite 开发服务器（终端 B）：**
+
+  ```bash
+  cd /path/to/dreamcoder
+
+  VITE_DESKTOP_SERVER_URL=http://127.0.0.1:3456 \
+    npm --prefix desktop run dev -- \
+    --host 127.0.0.1 --port 1420 --strictPort
+  ```
+
+  看到 Vite 输出访问地址后，打开 `http://127.0.0.1:1420/?h5Token=<token>`，并保持终端 B 运行。`VITE_DESKTOP_SERVER_URL` 指定前端连接的后端地址，启动时应保留。
 
 | 服务 | 地址 | 用途 |
 | --- | --- | --- |
-| 前端 | `http://127.0.0.1:1420/` | 浏览器界面 |
+| 后端托管的前端 | `http://127.0.0.1:3456/?h5Token=<token>` | 直接提供 `desktop/dist` 中的浏览器界面 |
+| Vite 开发前端（可选） | `http://127.0.0.1:1420/?h5Token=<token>` | 支持热更新的浏览器界面 |
 | 后端 | `http://127.0.0.1:3456` | API 和 WebSocket |
 | 健康检查 | `http://127.0.0.1:3456/health` | 确认后端存活 |
 
@@ -80,8 +118,9 @@ VITE_DESKTOP_SERVER_URL=http://127.0.0.1:3456 \
 
 | 现象 | 处理方法 |
 | --- | --- |
-| 页面打不开 | 检查终端 B 是否仍在运行，以及 Vite 是否输出错误 |
-| 页面出现健康检查失败 | 检查终端 A，并确认前端启动命令包含 `VITE_DESKTOP_SERVER_URL` |
+| 页面打不开 | 检查后端（或终端 B 的 Vite）是否仍在运行，并查看错误输出 |
+| 提示 `403` / H5 访问未启用或来源不被允许 | 先调用 `POST /api/h5-access/enable`，通过 `PUT /api/h5-access` 配置 `allowedOrigins`，并带上 `?h5Token=<token>` 打开页面 |
+| 页面出现健康检查失败 | 检查终端 A，如使用 Vite 请确认启动命令包含 `VITE_DESKTOP_SERVER_URL` |
 | 提示端口已占用 | 先尝试使用现有页面；需要重启时，按本文末尾步骤确认并结束旧服务 |
 | 提示未配置服务商 | 在 **Settings → Providers** 检查服务商和当前模型 |
 | 提示 `vite: not found` | 先完成两处标准依赖安装；若使用 exFAT 绕过方式，查看下方 Vite 备用命令 |

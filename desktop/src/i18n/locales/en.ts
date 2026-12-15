@@ -1032,6 +1032,7 @@ export const en = {
   'settings.general.h5AccessStatusEnabled': 'Enabled',
   'settings.general.h5AccessTokenPreview': 'Token preview',
   'settings.general.h5AccessDisabledValue': 'Disabled',
+  'settings.general.h5AccessDisabledError': 'H5 access is disabled. Enable H5 access from the local desktop app first.',
   'settings.general.h5AccessDisable': 'Disable',
   'settings.general.h5AccessGenerateToken': 'Generate token',
   'settings.general.h5AccessRegenerate': 'Regenerate token',

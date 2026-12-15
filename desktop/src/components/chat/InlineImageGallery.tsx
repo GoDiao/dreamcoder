@@ -2,6 +2,7 @@ import { ImageIcon, MaximizeIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ImageGalleryModal } from './ImageGalleryModal'
 import { filesystemApi } from '../../api/filesystem'
+import { AuthImage } from '../shared/AuthImage'
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i
 
@@ -32,6 +33,7 @@ type Props = {
 
 export function InlineImageGallery({ text }: Props) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
+  const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(() => new Set())
 
   const imagePaths = useMemo(() => extractImagePaths(text), [text])
 
@@ -39,6 +41,15 @@ export function InlineImageGallery({ text }: Props) {
     () => imagePaths.map((p) => ({ src: filesystemApi.fileUrl(p), name: fileName(p) })),
     [imagePaths],
   )
+
+  const markFailed = (src: string) => {
+    setFailedSrcs((prev) => {
+      if (prev.has(src)) return prev
+      const next = new Set(prev)
+      next.add(src)
+      return next
+    })
+  }
 
   if (images.length === 0) return null
 
@@ -55,17 +66,16 @@ export function InlineImageGallery({ text }: Props) {
               key={img.src}
               type="button"
               onClick={() => setActiveIndex(i)}
+              style={failedSrcs.has(img.src) ? { display: 'none' } : undefined}
               className="group relative overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm transition-all hover:shadow-md hover:border-primary/40"
             >
-              <img
+              <AuthImage
                 src={img.src}
                 alt={img.name}
                 loading="lazy"
                 className="w-full object-cover"
                 style={{ maxHeight: images.length === 1 ? 400 : 240 }}
-                onError={(e) => {
-                  (e.target as HTMLImageElement).closest('button')!.style.display = 'none'
-                }}
+                onError={() => markFailed(img.src)}
               />
               <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/20 group-hover:opacity-100">
                 <span className="rounded-full bg-white/90 p-2 text-foreground shadow-lg" aria-hidden="true"><MaximizeIcon size={20} /></span>

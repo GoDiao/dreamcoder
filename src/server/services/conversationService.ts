@@ -1024,6 +1024,9 @@ export class ConversationService {
       typeof options?.providerId === 'string'
         ? await this.providerService.getProviderRuntimeEnv(options.providerId, options.model)
         : null
+    const activeProxyAuthEnv = explicitProviderEnv
+      ? null
+      : await this.providerService.getActiveProxyAuthEnv()
     const userSettings = await new SettingsService().getUserSettings()
     const networkEnv = buildNetworkEnvironment(normalizeNetworkSettings(userSettings), cleanEnv)
     applyAgentTeamsSetting(cleanEnv, userSettings)
@@ -1069,6 +1072,7 @@ export class ConversationService {
         ? { CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: '1' }
         : {}),
       ...(explicitProviderEnv ?? {}),
+      ...(activeProxyAuthEnv ?? {}),
       ...networkEnv,
       ...attributionHeaderEnv,
     }

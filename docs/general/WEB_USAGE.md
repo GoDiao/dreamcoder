@@ -22,7 +22,7 @@ These commands use the repository's Bun lockfiles. On a typical Linux filesystem
 
 ## Daily Startup
 
-If both services are already running, open <http://127.0.0.1:1420/>. After a reboot or shutdown, start them as follows. Avoid launching duplicate instances.
+Arbitrary `localhost` / `127.0.0.1` browser pages are not trusted by the local server by default. To use DreamCoder in a browser, start the backend, enable H5 access from a local terminal, allow the browser origin, and open the page with `?h5Token=<token>`. After the first login the token is stored in the browser's `localStorage` until regenerated or disabled. Avoid launching duplicate server instances.
 
 ### Terminal A Starts the Backend
 
@@ -32,27 +32,65 @@ cd /path/to/dreamcoder
 bun run src/server/index.ts --host 127.0.0.1 --port 3456
 ```
 
-The following log confirms that the backend has started. Keep terminal A running.
+(Or `bun run dev:server`.) The following log confirms that the backend has started. Keep terminal A running.
 
 ```text
 [Server] Claude Code API server running at http://127.0.0.1:3456
 ```
 
-### Terminal B Starts the Frontend
+### Enable H5 Access from a Local Terminal
+
+In another local terminal, enable H5 access to generate an H5 token:
 
 ```bash
-cd /path/to/dreamcoder
-
-VITE_DESKTOP_SERVER_URL=http://127.0.0.1:3456 \
-  npm --prefix desktop run dev -- \
-  --host 127.0.0.1 --port 1420 --strictPort
+curl -fsS -X POST http://127.0.0.1:3456/api/h5-access/enable
 ```
 
-Once Vite prints its URL, open <http://127.0.0.1:1420/> and keep terminal B running. Retain `VITE_DESKTOP_SERVER_URL` in the startup command so the frontend connects to the intended backend.
+The response includes the current settings and the one-time `token` value:
+
+```json
+{
+  "settings": {
+    "enabled": true,
+    "tokenPreview": "h5_xxxx...yyyy",
+    "allowedOrigins": [],
+    "publicBaseUrl": null
+  },
+  "token": "h5_..."
+}
+```
+
+Allow the browser origin you will open (for example `http://127.0.0.1:3456` if serving the built frontend directly, or `http://127.0.0.1:1420` if using Vite):
+
+```bash
+curl -fsS -X PUT http://127.0.0.1:3456/api/h5-access \
+  -H 'Content-Type: application/json' \
+  -d '{"allowedOrigins":["http://127.0.0.1:3456","http://127.0.0.1:1420"]}'
+```
+
+### Open the Browser Frontend
+
+Choose either option:
+
+- **Option 1 — Serve the built frontend from the backend (single process):**
+  Run `bun run build:desktop` once to populate `desktop/dist/`, then open:
+  `http://127.0.0.1:3456/?h5Token=<token>`
+- **Option 2 — Run the Vite dev server (Terminal B):**
+
+  ```bash
+  cd /path/to/dreamcoder
+
+  VITE_DESKTOP_SERVER_URL=http://127.0.0.1:3456 \
+    npm --prefix desktop run dev -- \
+    --host 127.0.0.1 --port 1420 --strictPort
+  ```
+
+  Once Vite prints its URL, open `http://127.0.0.1:1420/?h5Token=<token>` and keep terminal B running. Retain `VITE_DESKTOP_SERVER_URL` in the startup command so the frontend connects to the intended backend.
 
 | Service | URL | Purpose |
 | --- | --- | --- |
-| Frontend | `http://127.0.0.1:1420/` | Browser interface |
+| Built frontend (via backend) | `http://127.0.0.1:3456/?h5Token=<token>` | Browser interface served from `desktop/dist` |
+| Vite dev frontend (optional) | `http://127.0.0.1:1420/?h5Token=<token>` | Hot-reload browser interface |
 | Backend | `http://127.0.0.1:3456` | API and WebSocket |
 | Health check | `http://127.0.0.1:3456/health` | Confirm that the backend is responding |
 
@@ -80,8 +118,9 @@ Closing the browser page alone does not stop the services. If the original termi
 
 | Symptom | Action |
 | --- | --- |
-| The page does not open | Check that terminal B is still running and inspect Vite errors |
-| Backend health check fails in the interface | Check terminal A and confirm that the frontend command includes `VITE_DESKTOP_SERVER_URL` |
+| The page does not open | Check that the backend (or Vite in terminal B) is still running and inspect its logs |
+| `403` / H5 access disabled or CORS origin not allowed | Run `POST /api/h5-access/enable`, add the browser origin via `PUT /api/h5-access`, and open the URL with `?h5Token=<token>` |
+| Backend health check fails in the interface | Check terminal A and confirm that the frontend command includes `VITE_DESKTOP_SERVER_URL` (if using Vite) |
 | A port is already in use | Try the existing page first; if a restart is needed, identify and stop the old service using the steps below |
 | No provider is configured | Check the provider and selected model in **Settings → Providers** |
 | `vite: not found` | Complete both standard installation steps; if using the exFAT workaround, see its Vite fallback below |

@@ -41,7 +41,7 @@ describe('api diagnostics reporting', () => {
 
     setAuthToken('desktop-token-123')
     expect(getApiUrl('/api/open-targets/icons/finder')).toBe(
-      'http://127.0.0.1:49237/api/open-targets/icons/finder?token=desktop-token-123',
+      'http://127.0.0.1:49237/api/open-targets/icons/finder',
     )
     expect(getApiUrl('https://example.com/icon.png')).toBe('https://example.com/icon.png')
   })

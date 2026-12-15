@@ -1,5 +1,6 @@
 import { getServerToken, getServerUrl } from './shell'
 import { ELECTRON_BRIDGE_KEY } from './shell/electronBridge'
+import { resolveActiveLocale, translate } from '../i18n/translate'
 import {
   api,
   getDefaultBaseUrl,
@@ -173,7 +174,7 @@ async function initializeBrowserServerUrl(fallbackUrl: string) {
     }
     if (authStatus === 'forbidden') {
       throw new H5ConnectionRequiredError(
-        'H5 access is disabled. Enable H5 access from the local desktop app first.',
+        translate(resolveActiveLocale(), 'settings.general.h5AccessDisabledError'),
         requestedUrl,
         'verify-failed',
       )

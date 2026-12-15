@@ -19,7 +19,7 @@ import {
   classifyH5Request,
   isDesktopOnlyPath,
   isLocalNonBrowserRequest,
-  isTrustedDesktopPreflight,
+  resolveTrustedDesktopOrigins,
   shouldBlockDisabledH5Access,
   shouldRequireH5Token,
   type H5RequestContext,
@@ -127,10 +127,6 @@ function isH5AccessControlRequest(
     return false
   }
 
-  if (isTrustedDesktopPreflight(req, context)) {
-    return false
-  }
-
   return classifyH5Request(req, url, context) !== 'local-trusted'
 }
 
@@ -149,8 +145,6 @@ function originFromUrl(value: string | null): string | null {
 export type StartServerOptions = {
   desktopAuth?: boolean
   desktopToken?: string | null
-  proxyToken?: string | null
-  trustedDesktopOrigins?: ReadonlySet<string>
   stdinStream?: ReadableStream<Uint8Array> | null
 }
 
@@ -169,14 +163,10 @@ export function startServer(port = PORT, host = HOST, options?: StartServerOptio
   const forceAuth =
     SERVER_OPTIONS.authRequired ||
     process.env.SERVER_AUTH_REQUIRED === '1'
-  const requireDesktopToken =
-    options?.desktopAuth ??
-    SERVER_OPTIONS.desktopAuth ??
-    (options?.desktopToken !== undefined)
+  const requireDesktopToken = options?.desktopAuth ?? SERVER_OPTIONS.desktopAuth
   let desktopToken: string | null = options?.desktopToken ?? null
-  const proxyToken: string | null = requireDesktopToken
-    ? (options?.proxyToken === undefined ? randomBytes(32).toString('hex') : options.proxyToken)
-    : null
+  const proxyToken: string | null = requireDesktopToken ? randomBytes(32).toString('hex') : null
+  const trustedDesktopOrigins = resolveTrustedDesktopOrigins()
   ProviderService.setProxyToken(proxyToken)
   const h5AccessService = new H5AccessService()
 
@@ -212,15 +202,15 @@ export function startServer(port = PORT, host = HOST, options?: StartServerOptio
         const clientAddress = server.requestIP(req)?.address ?? null
         const h5RequestContext: H5RequestContext = {
           clientAddress,
+          trustedDesktopOrigins,
           ...(requireDesktopToken ? { requireDesktopToken: true, desktopToken, proxyToken } : {}),
-          ...(options?.trustedDesktopOrigins ? { trustedDesktopOrigins: options.trustedDesktopOrigins } : {}),
         }
         const h5Settings = await h5AccessService.getSettings()
         const h5PublicOrigin = originFromUrl(h5Settings.publicBaseUrl)
         const cors = await resolveCors(origin, url.origin, {
           h5Enabled: h5Settings.enabled,
           explicitAuthRequired: forceAuth,
-          trustedDesktopOrigins: options?.trustedDesktopOrigins,
+          trustedDesktopOrigins,
           isOriginAllowed: async (candidateOrigin) =>
             candidateOrigin === h5PublicOrigin ||
             await h5AccessService.isOriginAllowed(candidateOrigin),
@@ -250,7 +240,6 @@ export function startServer(port = PORT, host = HOST, options?: StartServerOptio
 
         if (
           isDesktopOnlyPath(url.pathname) &&
-          !isTrustedDesktopPreflight(req, h5RequestContext) &&
           classifyH5Request(req, url, h5RequestContext) !== 'local-trusted'
         ) {
           return desktopOnlyRejectedResponse()
