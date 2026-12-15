@@ -627,6 +627,7 @@ function handlePermissionResponse(
     message.updatedInput,
     {
       toolName: pending.toolName,
+      agentId: pending.agentId,
       suggestions: pending.suggestions,
       reason: typeof message.reason === 'string' ? message.reason : undefined,
     },

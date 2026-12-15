@@ -8,6 +8,7 @@ import {
 } from '../ws/handler.js'
 import { conversationService } from '../services/conversationService.js'
 import { sessionService } from '../services/sessionService.js'
+import { createStreamState, translateCliOutput } from '../session/translate.js'
 import { sessionStateStore } from '../session/state/store.js'
 import type { ClientKind } from '../ws/protocol.js'
 import { SessionBrowserGrants } from '../browserHost/grants.js'
@@ -134,18 +135,26 @@ describe('WebSocket permission replies', () => {
     mock.restore()
   })
 
-  for (const reason of [undefined, '  ', '  show the diff first  ']) {
-    it(`sends the CLI rejection for denial feedback ${JSON.stringify(reason)}`, () => {
+  for (const [agentId, reason, expected] of [
+    [undefined, undefined, 'STOP what you are doing and wait for the user'],
+    [undefined, '  ', 'STOP what you are doing and wait for the user'],
+    [undefined, '  show the diff first  ', 'To tell you how to proceed, the user said:\nshow the diff first'],
+    ['worker', undefined, 'Try a different approach or report the limitation'],
+    ['worker', '  ', 'Try a different approach or report the limitation'],
+    ['worker', '  use Read  ', 'The user said:\nuse Read'],
+  ] as const) {
+    it(`sends the CLI rejection for ${agentId ?? 'main'} with feedback ${JSON.stringify(reason)}`, () => {
       const sessionId = crypto.randomUUID()
       fakeCli()
       const sdk = spyOn(conversationService as unknown as {
         sendSdkMessage(id: string, payload: unknown): boolean
       }, 'sendSdkMessage').mockReturnValue(true)
-      sessionStateStore.apply(sessionId, {
-        type: 'permission_request_opened',
-        at: 1,
-        request: { requestId: 'req', toolName: 'Read', input: {} },
-      })
+      const { events } = translateCliOutput({
+        type: 'control_request',
+        request_id: 'req',
+        request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {}, agent_id: agentId },
+      }, createStreamState())
+      for (const event of events) sessionStateStore.apply(sessionId, event)
       const desktop = makeClientSocket(sessionId)
       handleWebSocket.open(desktop)
       handleWebSocket.message(desktop, JSON.stringify({
@@ -156,9 +165,7 @@ describe('WebSocket permission replies', () => {
           request_id: 'req',
           response: {
             behavior: 'deny',
-            message: reason?.trim()
-              ? expect.stringContaining('To tell you how to proceed, the user said:\nshow the diff first')
-              : expect.stringContaining('STOP what you are doing and wait for the user'),
+            message: expect.stringContaining(expected),
           },
         },
       })

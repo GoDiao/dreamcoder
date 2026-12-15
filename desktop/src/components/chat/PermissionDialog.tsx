@@ -205,6 +205,7 @@ function resolutionLabelKey(resolution: PermissionResolution | undefined): Trans
 export function PermissionDialog({ sessionId, requestId, toolName, input, description, alwaysAsks, resolution }: Props) {
   const reason = useRef<HTMLInputElement>(null)
   const respondToPermission = useChatStore((s) => s.respondToPermission)
+  const deny = () => respondToPermission(sessionId, requestId, false, { reason: reason.current?.value })
   const isPending = useChatStore((s) =>
     s.sessions[sessionId]?.pendingPermission?.requestId === requestId,
   )
@@ -324,6 +325,12 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
           <Input
             key={requestId}
             ref={reason}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                deny()
+              }
+            }}
             aria-label={t('permission.denyReason')}
             placeholder={t('permission.denyReason')}
           />
@@ -348,7 +355,7 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
           <Button
             variant="destructive"
             size="sm"
-            onClick={() => respondToPermission(sessionId, requestId, false, { reason: reason.current?.value.trim() })}
+            onClick={deny}
           >
             <X data-icon="inline-start" aria-hidden="true" />
             {t('permission.deny')}

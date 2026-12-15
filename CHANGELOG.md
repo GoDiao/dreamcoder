@@ -6,8 +6,6 @@ All notable changes to DreamCoder will be documented in this file.
 
 ### Added
 
-- **Permission denials.** Denying a tool request asks the model to stop and wait. You can also give it instructions for what to do next (#276).
-
 - **Per-model settings for third-party models.** Each model in the provider form shows its context window, output limit, thinking levels and image and PDF support, and you can change any of them for that model. Known models (DeepSeek, Qwen, Kimi, GLM, MiniMax, GPT up to the GPT-6 family, Gemini, and Claude through a relay or OpenRouter) get their published values, and saving a provider also reads what the provider reports about its models. A model nobody knows gets a 128K window, does not think and shows no effort menu, and is marked as using generic defaults. Context windows you typed in yourself are kept (#264).
 - **Model data from models.dev.** Context windows, output limits, thinking modes and effort levels, and image and PDF support for known models now come from [models.dev](https://models.dev) instead of a hand-maintained list, so far more models have published values. The app ships a snapshot of it, refreshes it once an hour and keeps working from the last copy offline; the model settings show "models.dev" next to these values (#291).
 - **Provider preset contributor guide.** Adds English and Chinese instructions for adding a built-in provider preset, updating its API tests, and checking connectivity from the settings form (#260). Thanks @harshit3355.
@@ -36,6 +34,7 @@ All notable changes to DreamCoder will be documented in this file.
 ### Fixed
 
 - **The memory index limit counts UTF-8 bytes, not characters.** A Chinese `MEMORY.md` index that fits the 200-line cap and stays under 25,000 characters but exceeds 25,000 bytes was loaded whole; it is now truncated at the byte budget, and the instructions the model sees name both the 200-line and 25,000-byte limits (#322). Thanks @iruzen-dono.
+- **Denying a permission tells the main agent to stop and wait.** A subagent tries another approach or reports the limitation. You can include a reason by pressing Enter or clicking Deny (#335). Thanks @dirtyvanity.
 - **An @-mentioned file that Read cannot return now arrives as one reminder block instead of two nested ones.** The empty-file and shorter-than-the-offset warnings are plain text now, so a file attached with @ or restored after compaction reaches the model inside a single `<system-reminder>` instead of a reminder inside another one (#313). Thanks @iruzen-dono.
 - **The todo, task and date-change reminders no longer ask the model to keep themselves from you.** They dropped their "never mention this" and "do not tell the user" clauses, so the agent can say the task list is stale or that the date changed instead of hiding it (#312). Thanks @iruzen-dono.
 - **Reading a file no longer appends a 340-character malware notice.** It was added to every file read, every @ mention and every file restored after compaction, for every model except `claude-opus-4-7`, and every later request carried it again (#311). Thanks @iruzen-dono.

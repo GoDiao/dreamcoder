@@ -1,4 +1,4 @@
-import { REJECT_MESSAGE, REJECT_MESSAGE_WITH_REASON_PREFIX } from '../../utils/rejectionMessages.js'
+import { rejectionMessage } from '../../utils/rejectionMessages.js'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { ProviderService } from './providerService.js'
@@ -83,6 +83,7 @@ export type ProcessLifecycleEvent = {
 export type ProcessLifecycleListener = (event: ProcessLifecycleEvent) => void
 
 export type PermissionReplyContext = {
+  agentId?: string
   reason?: string
   toolName: string
   suggestions?: unknown[]
@@ -576,7 +577,7 @@ export class ConversationService {
             }
           : {
               behavior: 'deny',
-              message: reason ? REJECT_MESSAGE_WITH_REASON_PREFIX + reason : REJECT_MESSAGE,
+              message: rejectionMessage(!!pendingRequest?.agentId, reason),
             },
       },
     })
