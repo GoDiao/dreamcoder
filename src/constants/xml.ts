@@ -26,6 +26,10 @@ export const TICK_TAG = 'tick'
 
 // XML tag names for task notifications (background task completions)
 export const TASK_NOTIFICATION_TAG = 'task-notification'
+
+export const TASK_NOTIFICATION_NOTICE =
+  'Automatic background-task notice, not a message from the user; it does not answer any question you asked the user.'
+
 export const TASK_ID_TAG = 'task-id'
 export const TOOL_USE_ID_TAG = 'tool-use-id'
 export const TASK_TYPE_TAG = 'task-type'

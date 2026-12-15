@@ -521,6 +521,7 @@ export async function* runAgent({
           toolUseContext,
           resolvedAgentModel,
           additionalWorkingDirectories,
+          worktreePath,
         ),
       )
 
@@ -910,6 +911,7 @@ async function getAgentSystemPrompt(
   toolUseContext: Pick<ToolUseContext, 'options'>,
   resolvedAgentModel: string,
   additionalWorkingDirectories: string[],
+  worktreePath?: string,
 ): Promise<string[]> {
   try {
     const agentPrompt = agentDefinition.getSystemPrompt({ toolUseContext })
@@ -919,12 +921,14 @@ async function getAgentSystemPrompt(
       prompts,
       resolvedAgentModel,
       additionalWorkingDirectories,
+      worktreePath,
     )
   } catch (_error) {
     return enhanceSystemPromptWithEnvDetails(
       [DEFAULT_AGENT_PROMPT],
       resolvedAgentModel,
       additionalWorkingDirectories,
+      worktreePath,
     )
   }
 }
