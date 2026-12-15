@@ -1,49 +1,62 @@
 import { describe, expect, test } from 'bun:test'
+import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
 import {
   SILENT_TURN_REMINDER_CONFIG,
   SILENT_TURN_REMINDER_TEXT,
+  createAttachmentMessage,
+  getAttachments,
   getSilentTurnReminderAttachments,
-  getSilentTurnReminderState,
 } from '../attachments.js'
 import {
   createAssistantMessage,
+  createUserMessage,
   normalizeAttachmentForAPI,
   normalizeMessages,
 } from '../messages.js'
 
-function silentResponse(index: number): Message[] {
-  const message = createAssistantMessage({
-    content: [
-      {
-        type: 'tool_use',
-        id: `tool-${index}`,
-        name: 'Bash',
-        input: { command: 'pwd' },
-      },
-    ] as never,
-  })
-  return normalizeMessages([message])
+const mainContext = {
+  options: {
+    mainLoopModel: 'test-model',
+    agentDefinitions: { activeAgents: [] },
+  },
+} as unknown as ToolUseContext
+
+const subagentContext = {
+  ...mainContext,
+  agentId: 'agent-1',
+} as unknown as ToolUseContext
+
+function assistantTurn(content: unknown): Message[] {
+  return normalizeMessages([
+    createAssistantMessage({ content: content as never }),
+  ])
 }
 
-function textResponse(text: string): Message[] {
-  const message = createAssistantMessage({ content: text })
-  return normalizeMessages([message])
+function toolOnly(index: number, toolName = 'Bash'): Message[] {
+  return assistantTurn([
+    {
+      type: 'tool_use',
+      id: `tool-${index}`,
+      name: toolName,
+      input: { command: 'pwd' },
+    },
+  ])
 }
 
-/**
- * Appends one turn's assistant messages, then whatever reminder the per-turn
- * attachment pass would produce for the conversation so far — the same order
- * the query loop uses.
- */
+function textTurn(text: string): Message[] {
+  return normalizeMessages([createAssistantMessage({ content: text })])
+}
+
+function humanTurn(text: string): Message[] {
+  return [createUserMessage({ content: text })]
+}
+
 function runTurn(messages: Message[], turn: Message[]): number {
   messages.push(...turn)
   const attachments = getSilentTurnReminderAttachments(messages)
   for (const attachment of attachments) {
-    messages.push({
-      type: 'attachment',
-      attachment,
-    } as unknown as Message)
+    messages.push(createAttachmentMessage(attachment))
   }
   return attachments.length
 }
@@ -54,6 +67,14 @@ function countReminders(messages: Message[]): number {
       message.type === 'attachment' &&
       message.attachment.type === 'silent_turn_reminder',
   ).length
+}
+
+function pushSilent(messages: Message[], from: number, count: number): number {
+  let sent = 0
+  for (let index = from; index < from + count; index++) {
+    sent += runTurn(messages, toolOnly(index))
+  }
+  return sent
 }
 
 describe('silent turn reminder', () => {
@@ -83,23 +104,11 @@ describe('silent turn reminder', () => {
 
   test('sends exactly one reminder across a long silent streak', () => {
     const messages: Message[] = []
-    let reminders = 0
 
-    // Four tool-only responses are not enough yet.
-    for (let index = 0; index < 4; index++) {
-      reminders += runTurn(messages, silentResponse(index))
-    }
-    expect(reminders).toBe(0)
+    expect(pushSilent(messages, 0, 4)).toBe(0)
+    expect(pushSilent(messages, 4, 1)).toBe(1)
+    expect(pushSilent(messages, 5, 5)).toBe(0)
 
-    // The fifth crosses the threshold.
-    reminders += runTurn(messages, silentResponse(4))
-    expect(reminders).toBe(1)
-
-    // Later silent responses must not repeat it within the same streak.
-    for (let index = 5; index < 10; index++) {
-      reminders += runTurn(messages, silentResponse(index))
-    }
-    expect(reminders).toBe(1)
     expect(countReminders(messages)).toBe(1)
     expect(
       messages.some(
@@ -113,73 +122,98 @@ describe('silent turn reminder', () => {
 
   test('a visible text reply resets the streak', () => {
     const messages: Message[] = []
-    let reminders = 0
 
-    for (let index = 0; index < 5; index++) {
-      reminders += runTurn(messages, silentResponse(index))
-    }
-    expect(reminders).toBe(1)
+    expect(pushSilent(messages, 0, 5)).toBe(1)
+    expect(pushSilent(messages, 5, 2)).toBe(0)
 
-    // More silence in the same streak: still one reminder.
-    reminders += runTurn(messages, silentResponse(5))
-    reminders += runTurn(messages, silentResponse(6))
-    expect(reminders).toBe(1)
+    expect(runTurn(messages, textTurn('Found the bug in the parser.'))).toBe(0)
 
-    // A normal reply ends the streak and re-arms the reminder.
-    reminders += runTurn(messages, textResponse('Found the bug in the parser.'))
-    expect(reminders).toBe(1)
-    expect(getSilentTurnReminderState(messages).silentTurns).toBe(0)
-
-    // A fresh streak of four is still quiet, the fifth nudges again.
-    for (let index = 0; index < 4; index++) {
-      reminders += runTurn(messages, silentResponse(100 + index))
-    }
-    expect(reminders).toBe(1)
-    reminders += runTurn(messages, silentResponse(104))
-    expect(reminders).toBe(2)
+    expect(pushSilent(messages, 100, 4)).toBe(0)
+    expect(pushSilent(messages, 104, 1)).toBe(1)
+    expect(countReminders(messages)).toBe(2)
   })
 
   test('counts a response with text next to a tool call as visible', () => {
     const messages: Message[] = []
-    for (let index = 0; index < 4; index++) {
-      messages.push(...silentResponse(index))
-    }
+    pushSilent(messages, 0, 4)
+
     messages.push(
-      ...normalizeMessages([
-        createAssistantMessage({
-          content: [
-            { type: 'text', text: 'Checking the failing test.' },
-            {
-              type: 'tool_use',
-              id: 'tool-visible',
-              name: 'Bash',
-              input: { command: 'bun test' },
-            },
-          ] as never,
-        }),
+      ...assistantTurn([
+        { type: 'text', text: 'Checking the failing test.' },
+        {
+          type: 'tool_use',
+          id: 'tool-visible',
+          name: 'Bash',
+          input: { command: 'bun test' },
+        },
       ]),
     )
 
-    expect(getSilentTurnReminderState(messages)).toEqual({
-      silentTurns: 0,
-      remindedForStreak: false,
-    })
+    expect(getSilentTurnReminderAttachments(messages)).toHaveLength(0)
+    expect(pushSilent(messages, 200, 4)).toBe(0)
   })
 
   test('treats a thinking-only response as silent', () => {
     const messages: Message[] = []
-    for (let index = 0; index < 4; index++) {
-      messages.push(...silentResponse(index))
-    }
+    pushSilent(messages, 0, 4)
+
     messages.push(
-      ...normalizeMessages([
-        createAssistantMessage({
-          content: [{ type: 'thinking', thinking: 'hmm', signature: 'x' }] as never,
-        }),
+      ...assistantTurn([
+        { type: 'thinking', thinking: 'hmm', signature: 'x' },
       ]),
     )
 
-    expect(getSilentTurnReminderState(messages).silentTurns).toBe(5)
     expect(getSilentTurnReminderAttachments(messages)).toHaveLength(1)
+  })
+
+  test('a new user message ends the silent stretch', () => {
+    const messages: Message[] = []
+    expect(pushSilent(messages, 0, 4)).toBe(0)
+
+    messages.push(...humanTurn('use rg, not grep'))
+
+    expect(pushSilent(messages, 10, 1)).toBe(0)
+    expect(pushSilent(messages, 11, 3)).toBe(0)
+    expect(pushSilent(messages, 14, 1)).toBe(1)
+  })
+
+  test('an AskUserQuestion counts as having talked to the user', () => {
+    const messages: Message[] = []
+    pushSilent(messages, 0, 4)
+
+    expect(runTurn(messages, toolOnly(50, 'AskUserQuestion'))).toBe(0)
+    expect(pushSilent(messages, 51, 2)).toBe(0)
+    expect(pushSilent(messages, 53, 3)).toBe(1)
+  })
+
+  test('an ExitPlanMode counts as having talked to the user', () => {
+    const messages: Message[] = []
+    pushSilent(messages, 0, 4)
+
+    expect(runTurn(messages, toolOnly(60, 'ExitPlanMode'))).toBe(0)
+    expect(pushSilent(messages, 61, 2)).toBe(0)
+    expect(pushSilent(messages, 63, 3)).toBe(1)
+  })
+
+  test('getAttachments sends the reminder on the main thread only', async () => {
+    const messages: Message[] = []
+    pushSilent(messages, 0, 4)
+    messages.push(...toolOnly(4))
+
+    const main = await getAttachments(null, mainContext, null, [], messages)
+    expect(
+      main.filter(attachment => attachment.type === 'silent_turn_reminder'),
+    ).toHaveLength(1)
+
+    const subagent = await getAttachments(
+      null,
+      subagentContext,
+      null,
+      [],
+      messages,
+    )
+    expect(
+      subagent.filter(attachment => attachment.type === 'silent_turn_reminder'),
+    ).toHaveLength(0)
   })
 })

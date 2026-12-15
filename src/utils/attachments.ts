@@ -23,6 +23,8 @@ import { getFsImplementation } from './fsOperations.js'
 import { readdir, stat } from 'fs/promises'
 import type { IDESelection } from '../hooks/useIdeSelection.js'
 import { TODO_WRITE_TOOL_NAME } from '../tools/TodoWriteTool/constants.js'
+import { ASK_USER_QUESTION_TOOL_NAME } from '../tools/AskUserQuestionTool/prompt.js'
+import { EXIT_PLAN_MODE_TOOL_NAME } from '../tools/ExitPlanModeTool/constants.js'
 import { TASK_CREATE_TOOL_NAME } from '../tools/TaskCreateTool/constants.js'
 import { TASK_UPDATE_TOOL_NAME } from '../tools/TaskUpdateTool/constants.js'
 import { BASH_TOOL_NAME } from '../tools/BashTool/toolName.js'
@@ -233,14 +235,9 @@ export const TODO_REMINDER_CONFIG = {
 } as const
 
 export const SILENT_TURN_REMINDER_CONFIG = {
-  /** Complete model responses with no visible text before the nudge. */
   TURNS_WITHOUT_TEXT: 5,
 } as const
 
-/**
- * One reminder per silent streak, worded after ZCode's runtime reminder so
- * third-party models get the same nudge to report progress to the user.
- */
 export const SILENT_TURN_REMINDER_TEXT =
   "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan."
 
@@ -3142,66 +3139,54 @@ async function getTodoReminderAttachments(
   return []
 }
 
-export function getSilentTurnReminderState(messages: Message[]): {
-  /** Complete responses since the last one that had visible text. */
+export function countSilentTurns(messages: Message[]): {
   silentTurns: number
-  /** True when this silent streak already got its one reminder. */
-  remindedForStreak: boolean
+  reminderAlreadySent: boolean
 } {
-  // One entry per model response (`message.message.id`), in order. A response
-  // is split into several messages when tool results separate its blocks, so
-  // aggregate them before deciding whether the response said anything.
-  const responses: { hasVisibleText: boolean }[] = []
-  const byResponseId = new Map<string, { hasVisibleText: boolean }>()
-  // Number of responses seen when the last silent-turn reminder was appended.
-  let lastReminderAtResponseCount = -1
+  const seenResponseIds = new Set<string>()
+  let silentTurns = 0
 
-  for (const message of messages) {
-    if (message.type === 'assistant') {
-      const responseId = message.message.id
-      let response = byResponseId.get(responseId)
-      if (!response) {
-        response = { hasVisibleText: false }
-        byResponseId.set(responseId, response)
-        responses.push(response)
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (!message) continue
+
+    if (isHumanTurn(message)) break
+
+    if (message.type === 'attachment') {
+      if (message.attachment.type === 'silent_turn_reminder') {
+        return { silentTurns, reminderAlreadySent: true }
       }
-      if (
-        !response.hasVisibleText &&
-        Array.isArray(message.message.content) &&
-        message.message.content.some(
-          block => block.type === 'text' && block.text.trim().length > 0,
-        )
-      ) {
-        response.hasVisibleText = true
+      continue
+    }
+
+    if (message.type !== 'assistant') continue
+
+    const content = message.message.content
+    if (!Array.isArray(content)) continue
+
+    const talkedToUser = content.some(
+      block =>
+        (block.type === 'text' && block.text.trim().length > 0) ||
+        (block.type === 'tool_use' &&
+          (block.name === ASK_USER_QUESTION_TOOL_NAME ||
+            block.name === EXIT_PLAN_MODE_TOOL_NAME)),
+    )
+    const responseId = message.message.id
+    if (talkedToUser) {
+      if (seenResponseIds.delete(responseId)) {
+        silentTurns--
       }
-    } else if (
-      message.type === 'attachment' &&
-      message.attachment.type === 'silent_turn_reminder'
-    ) {
-      lastReminderAtResponseCount = responses.length
+      break
+    }
+    if (!seenResponseIds.has(responseId)) {
+      seenResponseIds.add(responseId)
+      silentTurns++
     }
   }
 
-  let lastVisibleIndex = -1
-  for (let i = 0; i < responses.length; i++) {
-    if (responses[i]!.hasVisibleText) {
-      lastVisibleIndex = i
-    }
-  }
-
-  return {
-    silentTurns: responses.length - 1 - lastVisibleIndex,
-    // A reminder belongs to the current streak only when it was appended after
-    // the last response that had visible text.
-    remindedForStreak: lastReminderAtResponseCount > lastVisibleIndex + 1,
-  }
+  return { silentTurns, reminderAlreadySent: false }
 }
 
-/**
- * Nudge the model once when it has gone several responses without saying
- * anything, so a tool-call-only streak does not leave the user staring at
- * tool cards. Fires once per streak; a visible text reply resets the count.
- */
 export function getSilentTurnReminderAttachments(
   messages: Message[] | undefined,
 ): Attachment[] {
@@ -3209,11 +3194,10 @@ export function getSilentTurnReminderAttachments(
     return []
   }
 
-  const { silentTurns, remindedForStreak } =
-    getSilentTurnReminderState(messages)
+  const { silentTurns, reminderAlreadySent } = countSilentTurns(messages)
 
   if (
-    remindedForStreak ||
+    reminderAlreadySent ||
     silentTurns < SILENT_TURN_REMINDER_CONFIG.TURNS_WITHOUT_TEXT
   ) {
     return []
