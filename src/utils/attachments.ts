@@ -1815,7 +1815,7 @@ async function getOpenedFileFromIDE(
   ]
 }
 
-async function processAtMentionedFiles(
+export async function processAtMentionedFiles(
   input: string,
   toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
