@@ -36,6 +36,7 @@ export const MAX_ENTRYPOINT_LINES = 200
 // ~125 chars/line at 200 lines. At p97 today; catches long-line indexes that
 // slip past the line cap (p100 observed: 197KB under 200 lines).
 export const MAX_ENTRYPOINT_BYTES = 25_000
+export const ENTRYPOINT_LIMITS_DESCRIPTION = `${MAX_ENTRYPOINT_LINES} lines or ${MAX_ENTRYPOINT_BYTES.toLocaleString('en-US')} bytes (UTF-8)`
 const AUTO_MEM_DISPLAY_NAME = 'auto memory'
 
 export type EntrypointTruncation = {
@@ -44,6 +45,22 @@ export type EntrypointTruncation = {
   byteCount: number
   wasLineTruncated: boolean
   wasByteTruncated: boolean
+}
+
+function truncateToByteLimit(text: string, maxBytes: number): string {
+  const bytes = Buffer.from(text, 'utf8')
+  if (bytes.length <= maxBytes) {
+    return text
+  }
+  let end = maxBytes
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) {
+    end--
+  }
+  const withinCap = bytes.subarray(0, end)
+  const lastNewline = withinCap.lastIndexOf(0x0a)
+  return withinCap
+    .subarray(0, lastNewline > 0 ? lastNewline : undefined)
+    .toString('utf8')
 }
 
 /**
@@ -58,7 +75,7 @@ export function truncateEntrypointContent(raw: string): EntrypointTruncation {
   const trimmed = raw.trim()
   const contentLines = trimmed.split('\n')
   const lineCount = contentLines.length
-  const byteCount = trimmed.length
+  const byteCount = Buffer.byteLength(trimmed, 'utf8')
 
   const wasLineTruncated = lineCount > MAX_ENTRYPOINT_LINES
   // Check original byte count — long lines are the failure mode the byte cap
@@ -79,9 +96,8 @@ export function truncateEntrypointContent(raw: string): EntrypointTruncation {
     ? contentLines.slice(0, MAX_ENTRYPOINT_LINES).join('\n')
     : trimmed
 
-  if (truncated.length > MAX_ENTRYPOINT_BYTES) {
-    const cutAt = truncated.lastIndexOf('\n', MAX_ENTRYPOINT_BYTES)
-    truncated = truncated.slice(0, cutAt > 0 ? cutAt : MAX_ENTRYPOINT_BYTES)
+  if (Buffer.byteLength(truncated, 'utf8') > MAX_ENTRYPOINT_BYTES) {
+    truncated = truncateToByteLimit(truncated, MAX_ENTRYPOINT_BYTES)
   }
 
   const reason =
@@ -226,7 +242,7 @@ export function buildMemoryLines(
         '',
         `**Step 2** — add a pointer to that file in \`${ENTRYPOINT_NAME}\`. \`${ENTRYPOINT_NAME}\` is an index, not a memory — each entry should be one line, under ~150 characters: \`- [Title](file.md) — one-line hook\`. It has no frontmatter. Never write memory content directly into \`${ENTRYPOINT_NAME}\`.`,
         '',
-        `- \`${ENTRYPOINT_NAME}\` is always loaded into your conversation context — lines after ${MAX_ENTRYPOINT_LINES} will be truncated, so keep the index concise`,
+        `- \`${ENTRYPOINT_NAME}\` is always loaded into your conversation context — it is truncated after ${ENTRYPOINT_LIMITS_DESCRIPTION}, whichever comes first, so keep the index concise`,
         '- Keep the name, description, and type fields in memory files up-to-date with the content',
         '- Organize memory semantically by topic, not chronologically',
         '- Update or remove memories that turn out to be wrong or outdated',
