@@ -3,6 +3,7 @@ import { AGENT_TOOL_NAME } from '../tools/AgentTool/constants.js'
 import { ASK_USER_QUESTION_TOOL_NAME } from '../tools/AskUserQuestionTool/prompt.js'
 import { TASK_CREATE_TOOL_NAME } from '../tools/TaskCreateTool/constants.js'
 import { TASK_UPDATE_TOOL_NAME } from '../tools/TaskUpdateTool/constants.js'
+import { clearSystemPromptSectionState } from '../bootstrap/state.js'
 import {
   getCurrentWorktreeSession,
   restoreWorktreeSession,
@@ -13,6 +14,7 @@ import {
   getSimpleDoingTasksSection,
   getSimpleSystemSection,
   getSimpleToneAndStyleSection,
+  getSystemPrompt,
   getUsingYourToolsSection,
 } from './prompts.js'
 
@@ -34,6 +36,20 @@ describe('system prompt text for DreamCoder', () => {
     expect(text).not.toContain('clickable')
     expect(text).not.toContain('may not be shown directly')
     expect(text).toContain('GitHub-flavored Markdown')
+  })
+
+  test('an external build does not send the summarize_tool_results section', async () => {
+    const previousKey = process.env.ANTHROPIC_API_KEY
+    process.env.ANTHROPIC_API_KEY = 'sk-test'
+    try {
+      const sections = await getSystemPrompt([], 'glm-5.1')
+
+      expect(sections.join('\n\n')).not.toContain('original tool result may be cleared later')
+    } finally {
+      if (previousKey === undefined) delete process.env.ANTHROPIC_API_KEY
+      else process.env.ANTHROPIC_API_KEY = previousKey
+      clearSystemPromptSectionState()
+    }
   })
 
   test('lists the git line as a top-level environment bullet', async () => {
