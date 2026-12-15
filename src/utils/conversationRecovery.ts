@@ -44,7 +44,6 @@ import {
 } from './sessionStorage.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
 
-// Text of the meta message the old recovery path appended before #270.
 const LEGACY_CONTINUATION_TEXT = 'Continue from where you left off.'
 
 // Dead code elimination: ant-only tool names are conditionally required so
@@ -216,13 +215,6 @@ export function deserializeMessagesWithInterruptDetection(
       filteredThinking,
     ) as NormalizedMessage[]
 
-    // Drop the pair a resume used to append before #270: a meta
-    // "Continue from where you left off." user message and an assistant
-    // "No response requested." sentinel. Sessions written by older builds
-    // still contain them, and on resume they read as an assistant turn that
-    // said nothing, which can hold up the user's next instruction (#279,
-    // T-INJ-17). Removing them here also keeps detectTurnInterruption from
-    // mistaking the sentinel for a completed turn.
     const messages = withoutLegacyResumeMessages(filteredMessages)
 
     const turnInterruptionState = detectTurnInterruption(messages)
@@ -234,17 +226,6 @@ export function deserializeMessagesWithInterruptDetection(
   }
 }
 
-/**
- * The recovery path used to append these two synthetic messages when it loaded
- * a transcript whose last message was not an assistant reply. They are kept out
- * of new transcripts since #270; this removes the ones already on disk so a
- * resumed session never shows the model a reply it did not give.
- *
- * The assistant sentinel only counts when it directly follows the continuation
- * or an unanswered user prompt. Fork and side-chat transcripts end with the
- * same sentinel after a meta note or a note-carrying tool result; those are
- * deliberate and stay.
- */
 function withoutLegacyResumeMessages(
   messages: NormalizedMessage[],
 ): NormalizedMessage[] {

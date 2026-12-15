@@ -117,4 +117,21 @@ describe('resuming a transcript without auto-continue', () => {
 
     expect(messages.map(textOf).at(-1)).toBe('No response requested.')
   })
+
+  test('the sentinel after a branch note carried by a tool result is kept', () => {
+    const transcript = [
+      createUserMessage({ content: 'first' }),
+      createAssistantMessage({
+        content: [{ type: 'tool_use', id: 'toolu_9', name: 'Read', input: { file_path: '/a.ts' } }] as never,
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_9', content: 'This branch is about the parser.' }],
+      }),
+      createAssistantMessage({ content: 'No response requested.' }),
+    ]
+
+    const { messages } = deserializeMessagesWithInterruptDetection(transcript)
+
+    expect(messages.map(textOf).at(-1)).toBe('No response requested.')
+  })
 })
