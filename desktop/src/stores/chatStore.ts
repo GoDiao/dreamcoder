@@ -1790,7 +1790,7 @@ function applyGoalEventToActiveGoal(
     objective: event.objective ?? baseGoal?.objective,
     budget: event.budget ?? baseGoal?.budget,
     elapsed: event.elapsed ?? baseGoal?.elapsed,
-    continuations: event.continuations ?? baseGoal?.continuations,
+    continuations: event.action === 'limit_reached' ? baseGoal?.continuations : (event.continuations ?? baseGoal?.continuations),
     message: event.message ?? baseGoal?.message,
     updatedAt,
   }

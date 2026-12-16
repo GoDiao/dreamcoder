@@ -162,9 +162,9 @@ describe('output pipeline', () => {
       action: 'limit_reached',
       status: 'active',
       objective: 'ship the smoke test',
-      continuations: '10',
       message: '2 tests still failing',
     })
+    expect(store.get('s1').activeGoal?.continuations).toBeUndefined()
   })
 
   it('starts each process generation with a fresh stream state', () => {
