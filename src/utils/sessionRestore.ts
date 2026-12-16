@@ -10,6 +10,7 @@ import {
   switchSession,
 } from '../bootstrap/state.js'
 import { clearSystemPromptSections } from '../constants/systemPromptSections.js'
+import { getSystemContext, getUserContext } from '../context.js'
 import { restoreCostStateForSession } from '../cost-tracker.js'
 import type { AppState } from '../state/AppState.js'
 import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js'
@@ -307,6 +308,11 @@ type ResumeLoadResult = {
  * re-assert the fresh worktree here before adoptResumedSessionFile writes
  * it back to disk.
  */
+export function clearContextCachesAfterRestore(): void {
+  getUserContext.cache.clear?.()
+  getSystemContext.cache.clear?.()
+}
+
 export function restoreWorktreeForResume(
   worktreeSession: PersistedWorktreeSession | null | undefined,
 ): void {
@@ -445,6 +451,7 @@ export async function processResumedConversation(
   restoreSessionMetadata(
     opts.forkSession ? { ...result, worktreeSession: undefined } : result,
   )
+  clearContextCachesAfterRestore()
 
   if (!opts.forkSession) {
     // Cd back into the worktree the session was in when it last exited.

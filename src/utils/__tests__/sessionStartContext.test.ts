@@ -22,6 +22,8 @@ import {
   saveSessionStartContext,
   setSessionFileForTesting,
 } from '../sessionStorage.js'
+import { clearContextCachesAfterRestore } from '../sessionRestore.js'
+import { runPostCompactCleanup } from '../../services/compact/postCompactCleanup.js'
 
 const GIT_STATUS = 'Current branch: main\n\nStatus:\n M src/context.ts'
 const CLAUDE_MD = '# CLAUDE.md\n\nrecorded instruction files'
@@ -165,6 +167,38 @@ describe('context restored from the transcript', () => {
     expect((await getSystemContext()).gitStatus).toEqual(beforeSystem.gitStatus)
     expect((await getUserContext()).currentDate).toBe(beforeUser.currentDate)
     expect((await getUserContext()).claudeMd).toBe(beforeUser.claudeMd)
+  })
+
+  test('a resumed process reads the recorded context even after prefetching the fresh one', async () => {
+    await getSystemContext()
+    await getUserContext()
+
+    restoreSessionMetadata({ sessionStartContext: recorded })
+    clearContextCachesAfterRestore()
+
+    expect((await getSystemContext()).gitStatus).toBe(GIT_STATUS)
+    expect((await getUserContext()).claudeMd).toBe(CLAUDE_MD)
+    expect((await getUserContext()).currentDate).toBe(`Today's date is ${RECORDED_DATE}.`)
+  })
+
+  test('drops the recorded context on compaction so the next turn records afresh', () => {
+    setSessionStartContext(recorded)
+
+    runPostCompactCleanup('repl_main_thread')
+
+    expect(getSessionStartContext()).toBeNull()
+  })
+
+  test('takes the last date-change in history over the recorded start date', () => {
+    restoreSessionMetadata({
+      sessionStartContext: recorded,
+      messages: [
+        { type: 'attachment', attachment: { type: 'date_change', newDate: '2001-02-04' } },
+        { type: 'attachment', attachment: { type: 'date_change', newDate: '2001-02-06' } },
+      ],
+    })
+
+    expect(getLastEmittedDate()).toBe('2001-02-06')
   })
 
   test('falls back to the fresh values when nothing was recorded', async () => {

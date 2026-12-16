@@ -26,7 +26,6 @@ import type {
   UserMessageOrigin,
 } from './entrypoints/sdk/coreSchemas.js'
 import { getSlashCommandToolSkills } from './commands.js'
-import { getLocalISODate } from './constants/common.js'
 import {
   COMMAND_NAME_TAG,
   LOCAL_COMMAND_STDERR_TAG,
@@ -300,7 +299,7 @@ export class QueryEngine {
       saveSessionStartContext({
         gitStatus: systemContext.gitStatus ?? null,
         claudeMd: baseUserContext.claudeMd ?? null,
-        isoDate: getLocalISODate(),
+        isoDate: baseUserContext.currentDate.replace(/^Today's date is /, '').replace(/\.$/, ''),
       })
     }
 

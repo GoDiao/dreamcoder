@@ -2645,7 +2645,20 @@ export function getCurrentSessionAgentColor(): string | undefined {
  * Populates the cache so metadata is available for display (e.g. the
  * agent banner) and re-appended on session exit via reAppendSessionMetadata.
  */
+function lastDateChangeFromHistory(
+  messages: ReadonlyArray<{ type?: string; attachment?: { type?: string; newDate?: string } }> | undefined,
+): string | null {
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
+    const message = messages![i]
+    if (message?.type === 'attachment' && message.attachment?.type === 'date_change' && message.attachment.newDate) {
+      return message.attachment.newDate
+    }
+  }
+  return null
+}
+
 export function restoreSessionMetadata(meta: {
+  messages?: ReadonlyArray<{ type?: string; attachment?: { type?: string; newDate?: string } }>
   customTitle?: string
   tag?: string
   agentName?: string
@@ -2672,7 +2685,9 @@ export function restoreSessionMetadata(meta: {
   if (meta.sessionStartContext) {
     project.currentSessionStartContext = meta.sessionStartContext
     setSessionStartContext(meta.sessionStartContext)
-    setLastEmittedDate(meta.sessionStartContext.isoDate)
+    setLastEmittedDate(
+      lastDateChangeFromHistory(meta.messages) ?? meta.sessionStartContext.isoDate,
+    )
   }
   if (meta.prNumber !== undefined)
     project.currentSessionPrNumber = meta.prNumber
