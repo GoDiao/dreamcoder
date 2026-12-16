@@ -67,7 +67,7 @@ describe('output pipeline', () => {
     source.callbacks[0]!({ type: 'system', subtype: 'init', cwd: '/repo', model: 'model-a', slash_commands: ['review'] })
 
     expect(broadcasts).toEqual([])
-    expect(events).toContainEqual({ type: 'workspace_reported', workspace: { workDir: '/repo', workDirExists: true } })
+    expect(events.some((event) => event.type === 'workspace_reported')).toBe(false)
     expect(events).toContainEqual({ type: 'runtime_effective_reported', modelId: 'model-a' })
     expect(events).toContainEqual({ type: 'slash_commands_reported', commands: [{ name: 'review', description: '' }] })
   })
@@ -332,13 +332,13 @@ describe('worktree working directory reports', () => {
     })
     pipeline.attach(1)
     pipeline.gate = undefined
+    store.apply('s1', { type: 'workspace_reported', workspace: { workDir: '/repo', workDirExists: true } })
     return { store, broadcasts, emit: source.callbacks[0]! }
   }
 
   it('moves the session into the worktree and back to the original directory', () => {
     const { store, broadcasts, emit } = worktreePipeline()
 
-    emit({ type: 'system', subtype: 'init', cwd: '/repo', model: 'model-a' })
     expect(store.get('s1').workspace.workDir).toBe('/repo')
     const beforeChange = broadcasts.length
 
@@ -354,7 +354,6 @@ describe('worktree working directory reports', () => {
   it('ignores a report without a directory and follows the next one that has it', () => {
     const { store, emit } = worktreePipeline()
 
-    emit({ type: 'system', subtype: 'init', cwd: '/repo', model: 'model-a' })
     emit({ type: 'system', subtype: 'workspace_changed' })
     emit({ type: 'system', subtype: 'workspace_changed', cwd: '   ' })
 
@@ -365,7 +364,7 @@ describe('worktree working directory reports', () => {
     expect(store.get('s1').workspace.workDir).toBe('/repo/.claude/worktrees/try')
   })
 
-  it('records the reported directory for the session the file and git APIs read', () => {
+  it('leaves the launch directory and session metadata alone when the CLI reports a new workspace', () => {
     const update = spyOn(conversationService, 'updateSessionWorkDir').mockImplementation(() => {})
     const append = spyOn(sessionService, 'appendSessionMetadata').mockResolvedValue(undefined)
 
@@ -374,9 +373,10 @@ describe('worktree working directory reports', () => {
       subtype: 'workspace_changed',
       cwd: '/repo/.claude/worktrees/try',
     })
+    handleRawCliMessage('worktree-session', { type: 'system', subtype: 'init', cwd: '/repo/desktop' })
 
-    expect(update).toHaveBeenCalledWith('worktree-session', '/repo/.claude/worktrees/try')
-    expect(append).toHaveBeenCalledWith('worktree-session', { workDir: '/repo/.claude/worktrees/try' })
+    expect(update).not.toHaveBeenCalled()
+    expect(append).not.toHaveBeenCalled()
 
     update.mockRestore()
     append.mockRestore()

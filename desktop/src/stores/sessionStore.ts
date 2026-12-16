@@ -57,7 +57,7 @@ type SessionStore = {
   renameSession: (id: string, title: string) => Promise<void>
   detachSession: (id: string) => Promise<void>
   updateSessionTitle: (id: string, title: string) => void
-  updateSessionWorkDir: (id: string, workDir: string, workDirExists?: boolean) => void
+  updateSessionWorkDir: (id: string, workDir: string, workDirExists: boolean) => void
   setActiveSession: (id: string | null) => void
 }
 
@@ -255,7 +255,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }))
   },
 
-  updateSessionWorkDir: (id, workDir, workDirExists = true) => {
+  updateSessionWorkDir: (id, workDir, workDirExists) => {
     set((s) => ({
       sessions: s.sessions.map((session) =>
         session.id === id && (session.workDir !== workDir || session.workDirExists !== workDirExists)

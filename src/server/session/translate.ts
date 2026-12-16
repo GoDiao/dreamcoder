@@ -65,9 +65,6 @@ function initSlashCommands(cliMsg: any): SessionSlashCommand[] | null {
 
 function initEvents(cliMsg: any): SessionStateEvent[] {
   const events: SessionStateEvent[] = []
-  if (typeof cliMsg.cwd === 'string' && cliMsg.cwd.trim()) {
-    events.push({ type: 'workspace_reported', workspace: { workDir: cliMsg.cwd, workDirExists: true } })
-  }
   const commands = initSlashCommands(cliMsg)
   if (commands) events.push({ type: 'slash_commands_reported', commands })
   if (typeof cliMsg.model === 'string' || cliMsg.model === null) {
