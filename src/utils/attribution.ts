@@ -31,6 +31,8 @@ import { readTranscriptForLoad } from './sessionStoragePortable.js'
 import { getInitialSettings } from './settings/settings.js'
 import { isUndercover } from './undercover.js'
 
+const ATTRIBUTION_TEXT = '🤖 Generated with DreamCoder'
+
 export type AttributionTexts = {
   commit: string
   pr: string
@@ -61,7 +63,7 @@ export function getAttributionTexts(): AttributionTexts {
     return { commit: '', pr: '' }
   }
 
-  const defaultAttribution = '🤖 Generated with DreamCoder'
+  const defaultAttribution = ATTRIBUTION_TEXT
 
   const settings = getInitialSettings()
 
@@ -295,7 +297,7 @@ export async function getEnhancedPRAttribution(
     return ''
   }
 
-  const defaultAttribution = '🤖 Generated with DreamCoder'
+  const defaultAttribution = ATTRIBUTION_TEXT
 
   const settings = getInitialSettings()
 
@@ -352,7 +354,7 @@ export async function getEnhancedPRAttribution(
     memoryAccessCount > 0
       ? `, ${memoryAccessCount} ${memoryAccessCount === 1 ? 'memory' : 'memories'} recalled`
       : ''
-  const summary = `🤖 Generated with DreamCoder (${claudePercent}% ${promptCount}-shotted by ${shortModelName}${memSuffix})`
+  const summary = `${ATTRIBUTION_TEXT} (${claudePercent}% ${promptCount}-shotted by ${shortModelName}${memSuffix})`
 
   logForDebugging(`PR Attribution: returning summary: ${summary}`)
   return summary
