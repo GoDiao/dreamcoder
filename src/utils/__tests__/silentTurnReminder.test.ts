@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
 import {
-  SILENT_TURN_REMINDER_CONFIG,
   SILENT_TURN_REMINDER_TEXT,
   createAttachmentMessage,
   getAttachments,
@@ -34,14 +33,26 @@ function assistantTurn(content: unknown): Message[] {
 }
 
 function toolOnly(index: number, toolName = 'Bash'): Message[] {
-  return assistantTurn([
-    {
-      type: 'tool_use',
-      id: `tool-${index}`,
-      name: toolName,
-      input: { command: 'pwd' },
-    },
-  ])
+  return [
+    ...assistantTurn([
+      {
+        type: 'tool_use',
+        id: `tool-${index}`,
+        name: toolName,
+        input: { command: 'pwd' },
+      },
+    ]),
+    createUserMessage({
+      content: [
+        {
+          type: 'tool_result',
+          tool_use_id: `tool-${index}`,
+          content: 'ok',
+        },
+      ],
+      toolUseResult: 'ok',
+    }),
+  ]
 }
 
 function textTurn(text: string): Message[] {
@@ -78,10 +89,6 @@ function pushSilent(messages: Message[], from: number, count: number): number {
 }
 
 describe('silent turn reminder', () => {
-  test('uses five silent responses as the threshold', () => {
-    expect(SILENT_TURN_REMINDER_CONFIG.TURNS_WITHOUT_TEXT).toBe(5)
-  })
-
   test('renders as one system reminder carrying the nudge text', () => {
     const rendered = normalizeAttachmentForAPI({
       type: 'silent_turn_reminder',
@@ -215,5 +222,28 @@ describe('silent turn reminder', () => {
     expect(
       subagent.filter(attachment => attachment.type === 'silent_turn_reminder'),
     ).toHaveLength(0)
+  })
+
+  test('getAttachments does not attach the reminder to a user prompt', async () => {
+    const messages: Message[] = []
+    for (let index = 0; index < 5; index++) {
+      messages.push(...toolOnly(index))
+    }
+
+    const withInput = await getAttachments(
+      'next please',
+      mainContext,
+      null,
+      [],
+      messages,
+    )
+    expect(
+      withInput.filter(attachment => attachment.type === 'silent_turn_reminder'),
+    ).toHaveLength(0)
+
+    const midTurn = await getAttachments(null, mainContext, null, [], messages)
+    expect(
+      midTurn.filter(attachment => attachment.type === 'silent_turn_reminder'),
+    ).toHaveLength(1)
   })
 })

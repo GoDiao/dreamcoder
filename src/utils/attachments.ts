@@ -914,9 +914,13 @@ export async function getAttachments(
         maybe('verify_plan_reminder', async () =>
           getVerifyPlanReminderAttachment(messages, toolUseContext),
         ),
-        maybe('silent_turn_reminder', () =>
-          Promise.resolve(getSilentTurnReminderAttachments(messages)),
-        ),
+        ...(input === null
+          ? [
+              maybe('silent_turn_reminder', () =>
+                Promise.resolve(getSilentTurnReminderAttachments(messages)),
+              ),
+            ]
+          : []),
       ]
     : []
 
@@ -3139,7 +3143,7 @@ async function getTodoReminderAttachments(
   return []
 }
 
-export function countSilentTurns(messages: Message[]): {
+function countSilentTurns(messages: Message[]): {
   silentTurns: number
   reminderAlreadySent: boolean
 } {
