@@ -26,6 +26,8 @@ import {
   filterUnresolvedToolUses,
   filterWhitespaceOnlyAssistantMessages,
   isToolUseResultMessage,
+  NO_RESPONSE_REQUESTED,
+  SYNTHETIC_MODEL,
 } from './messages.js'
 import { copyPlanForResume } from './plans.js'
 import { processSessionStartHooks } from './sessionStart.js'
@@ -41,6 +43,8 @@ import {
   removeExtraFields,
 } from './sessionStorage.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
+
+const LEGACY_CONTINUATION_TEXT = 'Continue from where you left off.'
 
 // Dead code elimination: ant-only tool names are conditionally required so
 // their strings don't leak into external builds. Static imports always bundle.
@@ -211,13 +215,66 @@ export function deserializeMessagesWithInterruptDetection(
       filteredThinking,
     ) as NormalizedMessage[]
 
-    const turnInterruptionState = detectTurnInterruption(filteredMessages)
+    const messages = withoutLegacyResumeMessages(filteredMessages)
 
-    return { messages: filteredMessages, turnInterruptionState }
+    const turnInterruptionState = detectTurnInterruption(messages)
+
+    return { messages, turnInterruptionState }
   } catch (error) {
     logError(error as Error)
     throw error
   }
+}
+
+function withoutLegacyResumeMessages(
+  messages: NormalizedMessage[],
+): NormalizedMessage[] {
+  return messages.filter((message, index) => {
+    if (isLegacyContinuation(message)) {
+      return false
+    }
+    if (!isLegacySentinel(message)) {
+      return true
+    }
+    const previous = messages[index - 1]
+    return !(
+      previous !== undefined &&
+      (isLegacyContinuation(previous) ||
+        (previous.type === 'user' &&
+          !previous.isMeta &&
+          !isToolUseResultMessage(previous)))
+    )
+  })
+}
+
+function isLegacyContinuation(message: NormalizedMessage): boolean {
+  if (message.type !== 'user' || !message.isMeta) {
+    return false
+  }
+  const content = message.message.content
+  if (typeof content === 'string') {
+    return content === LEGACY_CONTINUATION_TEXT
+  }
+  return (
+    content.length === 1 &&
+    content[0]?.type === 'text' &&
+    content[0].text === LEGACY_CONTINUATION_TEXT
+  )
+}
+
+function isLegacySentinel(message: NormalizedMessage): boolean {
+  if (message.type !== 'assistant') {
+    return false
+  }
+  if (message.isApiErrorMessage || message.message.model !== SYNTHETIC_MODEL) {
+    return false
+  }
+  const content = message.message.content
+  return (
+    content.length === 1 &&
+    content[0]?.type === 'text' &&
+    content[0].text === NO_RESPONSE_REQUESTED
+  )
 }
 
 /**

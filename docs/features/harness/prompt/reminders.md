@@ -277,7 +277,7 @@
 
 ### T-INJ-17 恢复会话时插入「Continue from where you left off.」和假的 assistant「No response requested.」，但不会自动续跑
 
-- 状态：已修复（#270）：恢复时不再插入续跑消息和假回复；只有设置了自动续跑时才补发。
+- 状态：已修复（#270、#317）：恢复时不再插入续跑消息和假回复；只有设置了自动续跑时才补发。旧 transcript 里遗留的这两条合成消息在恢复时丢弃，模型不会再看到自己「说过」No response requested.
 - 类型：问题
 - 严重程度：低
 - 体量：33 + 23 字符，每次 CLI 重启一组（与 T-INJ-02 叠加）
@@ -285,10 +285,11 @@
   1. 恢复时，若最后一条是工具结果或附件，追加 meta 用户消息「Continue from where you left off.」。
   2. 若最后一条是用户消息（包括中断标记「[Request interrupted by user for tool use]」），在其后插入 assistant「No response requested.」（`src/utils/conversationRecovery.ts:206-245`，`262-330`）。
   3. 自动续跑只在设了 `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` 时发生（`src/cli/print.ts:1218-1240`），服务器不设。所以这两条留在历史里，紧接着是用户的新消息。
+  4. 这两条会随 transcript 写回：旧版本保存的会话里就带着它们，恢复时被 #317 丢弃，所以多次重启后前缀不会继续累积。
 - 场景：结合 T-INJ-02：用户点停止，3 秒后 CLI 被结束；用户再发「改用方案 B」。模型看到的是：中断标记 → 自己「说过」No response requested. → 新消息。如果是工具结果中途被杀，则是「Continue from where you left off.」→ No response requested. → 「改用方案 B」，前一句指令和用户新指令方向相反（推断：模型可能先继续旧方案）。
 - 参考：ZCode 的中断标记持久化并在冷恢复时按原样还原（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/interrupt-marker.ts:44-60`），未见插入续跑指令（未逐行核对 ZCode 恢复流程）。Codex 用 `<turn_aborted>` 说明上一轮被中断（`codex:core/src/context/turn_aborted.rs:11-13`）。
 - 改法方向：服务器不自动续跑时不插入「Continue from where you left off.」；需要 API 合法性时，用中断标记代替假的 assistant 回复，或在下一条用户消息到来时移除这两条。
-- 确定程度：代码确认（合成消息是否被写回 transcript 未核实，见第 5 节）
+- 确定程度：代码确认（合成消息写回 transcript 见「现状」第 4 点）
 
 ### T-INJ-18 中断时的工具结果说「用户现在不想做这个操作」，没说明工具可能已经部分执行
 
@@ -438,7 +439,6 @@
 
 ## 5. 没有核实的地方
 
-- 恢复时插入的「Continue from where you left off.」和「No response requested.」是否会在下一轮被写回 transcript（决定多次重启后前缀是否还会变化）：未核实。
 - 停止后 3 秒结束 CLI 进程：按代码路径确认，没有运行桌面端验证；也没有查是否有测试刻意覆盖这一行为。
 - 桌面端怎样展示 ExitPlanMode 的审批、拒绝计划时模型收到什么：只确认了走通用权限拒绝（T-INJ-03），未在桌面端操作验证。
 - DreamCoder 默认安装下技能清单的实际长度：未测（T-CTX 范围）。
