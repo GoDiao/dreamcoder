@@ -26,12 +26,10 @@ import {
 } from '../services/sessionRewindService.js'
 import { SessionBranchingError } from '../../utils/sessionBranching.js'
 import { registerFilesystemAccessRoot } from '../services/filesystemAccessRoots.js'
+import { sessionStateStore } from '../session/state/store.js'
 
 const workspaceService = new WorkspaceService(
-  async (sessionId) => (
-    conversationService.getSessionWorkDir(sessionId) ||
-    await sessionService.getSessionWorkDir(sessionId)
-  ),
+  resolveSessionWorkspaceDir,
   async (sessionId) => sessionService.getSessionMessages(sessionId),
   async (sessionId) => sessionService.getSessionFileHistorySnapshots(sessionId),
 )
@@ -331,10 +329,17 @@ async function getSessionRepositoryContext(url: URL): Promise<Response> {
   return Response.json(context)
 }
 
-async function requireSessionWorkspace(sessionId: string): Promise<string> {
-  const workDir =
+async function resolveSessionWorkspaceDir(sessionId: string): Promise<string | null> {
+  const workspaceDir = sessionStateStore.peek(sessionId)?.workspace.workDir
+  if (workspaceDir) return workspaceDir
+  return (
     conversationService.getSessionWorkDir(sessionId) ||
     await sessionService.getSessionWorkDir(sessionId)
+  )
+}
+
+async function requireSessionWorkspace(sessionId: string): Promise<string> {
+  const workDir = await resolveSessionWorkspaceDir(sessionId)
 
   if (!workDir) {
     throw ApiError.notFound(`Session not found: ${sessionId}`)
@@ -469,9 +474,7 @@ async function getSessionSlashCommands(sessionId: string): Promise<Response> {
 async function getSessionInspection(sessionId: string, url: URL): Promise<Response> {
   const includeContext = url.searchParams.get('includeContext') !== '0'
   const contextOnly = includeContext && url.searchParams.get('contextOnly') === '1'
-  const workDir =
-    conversationService.getSessionWorkDir(sessionId) ||
-    await sessionService.getSessionWorkDir(sessionId)
+  const workDir = await resolveSessionWorkspaceDir(sessionId)
 
   if (!workDir) {
     throw ApiError.notFound(`Session not found: ${sessionId}`)
@@ -610,7 +613,7 @@ function sameResolvedPath(left: string | null | undefined, right: string | null 
 }
 
 async function getGitInfo(sessionId: string): Promise<Response> {
-  const workDir = conversationService.getSessionWorkDir(sessionId) || await sessionService.getSessionWorkDir(sessionId)
+  const workDir = await resolveSessionWorkspaceDir(sessionId)
   if (!workDir) {
     throw ApiError.notFound(`Session not found: ${sessionId}`)
   }

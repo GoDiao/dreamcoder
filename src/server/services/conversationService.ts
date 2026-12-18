@@ -282,6 +282,11 @@ export class ConversationService {
       }
     }
 
+    const sessionWorkDir =
+      shouldCreateWorktree && launchRepository?.worktreePath
+        ? launchRepository.worktreePath
+        : launchWorkDir
+
     if (!fs.existsSync(launchWorkDir) || !fs.statSync(launchWorkDir).isDirectory()) {
       throw new ConversationStartupError(
         `Working directory does not exist or is not a directory: ${launchWorkDir}`,
@@ -341,7 +346,7 @@ export class ConversationService {
       proc,
       generation,
       outputCallbacks: [],
-      workDir: launchWorkDir,
+      workDir: sessionWorkDir,
       launchPermissionMode,
       sdkToken: this.getSdkTokenFromUrl(sdkUrl),
       sdkSocket: null,
@@ -427,7 +432,7 @@ export class ConversationService {
 
     if (shouldReplacePlaceholder || !launchInfo) {
       await sessionService.appendSessionMetadata(sessionId, {
-        workDir: launchWorkDir,
+        workDir: sessionWorkDir,
         customTitle: launchInfo?.customTitle ?? null,
         repository: launchRepository,
       })
@@ -698,12 +703,6 @@ export class ConversationService {
   getSessionWorkDir(sessionId: string): string {
     const session = this.sessions.get(sessionId)
     return session?.workDir || ''
-  }
-
-  updateSessionWorkDir(sessionId: string, workDir: string): void {
-    const session = this.sessions.get(sessionId)
-    if (!session || !workDir.trim()) return
-    session.workDir = workDir
   }
 
   authorizeSdkConnection(

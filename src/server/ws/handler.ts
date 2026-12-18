@@ -302,10 +302,6 @@ function handleProcessEvent(event: ProcessLifecycleEvent): void {
 }
 
 export function handleRawCliMessage(sessionId: string, cliMsg: any): void {
-  if (cliMsg.type === 'system' && cliMsg.subtype === 'init') {
-    recordInitMetadata(sessionId, cliMsg)
-    return
-  }
   if (cliMsg.type === 'system' && cliMsg.subtype === 'artifact_written' && typeof cliMsg.path === 'string') {
     artifactService.registerWrittenPath(cliMsg.path, sessionId).catch((error: unknown) => {
       console.warn('[artifacts] Failed to register written artifact path', cliMsg.path, error)
@@ -339,12 +335,6 @@ export function handleRawCliMessage(sessionId: string, cliMsg: any): void {
       details: { mode },
     })
   }
-}
-
-function recordInitMetadata(sessionId: string, cliMsg: any): void {
-  if (typeof cliMsg.cwd !== 'string' || !cliMsg.cwd.trim()) return
-  conversationService.updateSessionWorkDir(sessionId, cliMsg.cwd)
-  void sessionService.appendSessionMetadata(sessionId, { workDir: cliMsg.cwd }).catch(() => {})
 }
 
 async function sendSnapshot(ws: ServerWebSocket<WebSocketData>): Promise<void> {
@@ -1012,6 +1002,13 @@ async function ensureCliSessionStarted(
     await sendRepositoryStartupStatus(sessionId, reason)
     console.log(`[WS] Starting CLI for ${sessionId} due to ${reason}`)
     await conversationService.startSession(sessionId, workDir, buildSdkUrl(sessionId), runtimeSettings)
+    const startedWorkDir = conversationService.getSessionWorkDir(sessionId)
+    if (startedWorkDir && startedWorkDir !== workDir) {
+      store.apply(sessionId, {
+        type: 'workspace_reported',
+        workspace: { workDir: startedWorkDir, workDirExists: true },
+      })
+    }
   })()
 
   getSessionRuntime(sessionId).startup = startup

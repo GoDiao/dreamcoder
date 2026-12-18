@@ -39,6 +39,7 @@ import {
   parseAgentsFromJson,
 } from 'src/tools/AgentTool/loadAgentsDir.js'
 import type { Message, NormalizedUserMessage } from 'src/types/message.js'
+import type { PersistedWorktreeSession } from 'src/types/logs.js'
 import type { QueuedCommand } from 'src/types/textInputTypes.js'
 import {
   dequeue,
@@ -316,6 +317,7 @@ import {
 import {
   restoreAgentFromSession,
   restoreSessionStateFromLog,
+  restoreWorktreeForResume,
 } from 'src/utils/sessionRestore.js'
 import { SandboxManager } from 'src/utils/sandbox/sandbox-adapter.js'
 import {
@@ -356,7 +358,7 @@ import { unassignTeammateTasks } from '../utils/tasks.js'
 import { getRunningTasks } from '../utils/task/framework.js'
 import { isBackgroundTask } from '../tasks/types.js'
 import { stopTask } from '../tasks/stopTask.js'
-import { drainSdkEvents } from '../utils/sdkEventQueue.js'
+import { drainSdkEvents, emitWorkspaceChanged } from '../utils/sdkEventQueue.js'
 import { initializeGrowthBook } from '../services/analytics/growthbook.js'
 import { errorMessage, toError } from '../utils/errors.js'
 import { sleep } from '../utils/sleep.js'
@@ -723,6 +725,9 @@ export async function runHeadless(
     sessionStartHooksPromise: options.sessionStartHooksPromise,
     restoredWorkerState: structuredIO.restoredWorkerState,
   })
+  for (const event of drainSdkEvents()) {
+    structuredIO.outbound.enqueue(event)
+  }
 
   // SessionStart hooks can emit initialUserMessage — the first user turn for
   // headless orchestrator sessions where stdin is empty and additionalContext
@@ -4861,6 +4866,15 @@ type LoadInitialMessagesResult = {
   agentSetting?: string
 }
 
+export function reportResumedWorktree(
+  worktreeSession: PersistedWorktreeSession | null | undefined,
+  forkSession: boolean | undefined,
+): void {
+  if (forkSession || !worktreeSession) return
+  restoreWorktreeForResume(worktreeSession)
+  emitWorkspaceChanged(getCwd())
+}
+
 async function loadInitialMessages(
   setAppState: (f: (prev: AppState) => AppState) => void,
   options: {
@@ -4933,6 +4947,9 @@ async function loadInitialMessages(
             ? { ...result, worktreeSession: undefined }
             : result,
         )
+        if (!options.forkSession && result.worktreeSession) {
+          reportResumedWorktree(result.worktreeSession, options.forkSession)
+        }
 
         // Write mode entry for the resumed session
         if (feature('COORDINATOR_MODE') && coordinatorModeModule) {
@@ -5133,6 +5150,9 @@ async function loadInitialMessages(
           ? { ...result, worktreeSession: undefined }
           : result,
       )
+      if (!options.forkSession && result.worktreeSession) {
+        reportResumedWorktree(result.worktreeSession, options.forkSession)
+      }
 
       // Write mode entry for the resumed session
       if (feature('COORDINATOR_MODE') && coordinatorModeModule) {

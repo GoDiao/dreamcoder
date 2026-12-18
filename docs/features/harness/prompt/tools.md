@@ -245,7 +245,7 @@
 
 ### T-TOOL-13 EnterWorktree/ExitWorktree 与桌面端自己的 worktree 流程重复，文字里有 hook、tmux、退出时提示等桌面端没有的行为
 
-- 状态：已修复（#270）：描述去掉 hook、tmux 和退出提示，写明桌面端面板仍显示原目录。核实结果：会话中途进入 worktree 后桌面端面板不跟随（CLI 只在 init 时报告 cwd），未修。
+- 状态：已修复（#323，续作 #270）：EnterWorktree/ExitWorktree 把新目录作为 `workspace_changed` 发给服务器；服务器把它作为 `workspace` 报告给桌面端，文件树、状态、diff 和 git-info 接口读这个工作区，面板随即跟随。会话目录不变（重启仍从原目录启动，恢复时重新进入 worktree 并报告），`cd` 不再移动会话；`--worktree` 启动的会话把 worktree 路径记为会话目录。测试见 `session-pipeline.test.ts`、`ws-broadcast.test.ts`、`worktreeWorkspaceReport.test.ts`、`print.resumedWorktree.test.ts`。
 - 状态：维护者已定（2026-11-18）：保留这两个工具；按桌面端的实际行为改描述，并核实桌面端面板是否跟随 CLI 进入 worktree。
 - 类型：问题
 - 严重程度：中

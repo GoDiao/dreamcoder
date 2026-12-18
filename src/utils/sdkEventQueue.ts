@@ -68,12 +68,19 @@ type ArtifactWrittenEvent = {
   agent_id?: string
 }
 
+type WorkspaceChangedEvent = {
+  type: 'system'
+  subtype: 'workspace_changed'
+  cwd: string
+}
+
 export type SdkEvent =
   | ArtifactWrittenEvent
   | TaskStartedEvent
   | TaskProgressEvent
   | TaskNotificationSdkEvent
   | SessionStateChangedEvent
+  | WorkspaceChangedEvent
 
 const MAX_QUEUE_SIZE = 1000
 const queue: SdkEvent[] = []
@@ -102,6 +109,10 @@ export function drainSdkEvents(): Array<
     uuid: randomUUID(),
     session_id: getSessionId(),
   }))
+}
+
+export function emitWorkspaceChanged(cwd: string): void {
+  enqueueSdkEvent({ type: 'system', subtype: 'workspace_changed', cwd })
 }
 
 /**

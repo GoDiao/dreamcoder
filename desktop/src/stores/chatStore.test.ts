@@ -3263,6 +3263,17 @@ describe('chatStore history mapping', () => {
     expect(updateTabTitleMock).toHaveBeenCalledWith(TEST_SESSION_ID, 'Fix the login bug')
   })
 
+  it('exposes the worktree workspace the server reports through the session mirror', () => {
+    useChatStore.setState({ sessions: { [TEST_SESSION_ID]: makeSession({ chatState: 'idle' }) } })
+    sendSnapshot(mirrorState())
+
+    sendPatch(2, { workspace: { workDir: '/repo/.claude/worktrees/try', projectRoot: '/repo', workDirExists: true } })
+
+    expect(useChatStore.getState().sessions[TEST_SESSION_ID]?.mirror?.workspace.workDir).toBe(
+      '/repo/.claude/worktrees/try',
+    )
+  })
+
   it('sends a desktop notification when the agent finishes a markdown reply', () => {
     vi.useFakeTimers()
 
