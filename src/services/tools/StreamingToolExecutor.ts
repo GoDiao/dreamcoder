@@ -1,9 +1,6 @@
 import type { ToolUseBlock } from '@anthropic-ai/sdk/resources/index.mjs'
-import {
-  createUserMessage,
-  REJECT_MESSAGE,
-  withMemoryCorrectionHint,
-} from 'src/utils/messages.js'
+import { createUserMessage, withMemoryCorrectionHint } from 'src/utils/messages.js'
+import { REJECT_MESSAGE } from 'src/utils/rejectionMessages.js'
 import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import { findToolByName, type Tools, type ToolUseContext } from '../../Tool.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'

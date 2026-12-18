@@ -23,13 +23,8 @@ import type {
 import { setClassifierApproval } from '../../utils/classifierApprovals.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { executePermissionRequestHooks } from '../../utils/hooks.js'
-import {
-  REJECT_MESSAGE,
-  REJECT_MESSAGE_WITH_REASON_PREFIX,
-  SUBAGENT_REJECT_MESSAGE,
-  SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX,
-  withMemoryCorrectionHint,
-} from '../../utils/messages.js'
+import { withMemoryCorrectionHint } from '../../utils/messages.js'
+import { rejectionMessage } from '../../utils/rejectionMessages.js'
 import type { PermissionDecision } from '../../utils/permissions/PermissionResult.js'
 import {
   applyPermissionUpdates,
@@ -157,11 +152,7 @@ function createPermissionContext(
       contentBlocks?: ContentBlockParam[],
     ): PermissionDecision {
       const sub = !!toolUseContext.agentId
-      const baseMessage = feedback
-        ? `${sub ? SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX : REJECT_MESSAGE_WITH_REASON_PREFIX}${feedback}`
-        : sub
-          ? SUBAGENT_REJECT_MESSAGE
-          : REJECT_MESSAGE
+      const baseMessage = rejectionMessage(sub, feedback)
       const message = sub ? baseMessage : withMemoryCorrectionHint(baseMessage)
       if (isAbort || (!feedback && !contentBlocks?.length && !sub)) {
         logForDebugging(

@@ -8,8 +8,15 @@ import {
 } from '../ws/handler.js'
 import { conversationService } from '../services/conversationService.js'
 import { sessionService } from '../services/sessionService.js'
+import { createStreamState, translateCliOutput } from '../session/translate.js'
 import { sessionStateStore } from '../session/state/store.js'
 import type { ClientKind } from '../ws/protocol.js'
+import {
+  REJECT_MESSAGE,
+  REJECT_MESSAGE_WITH_REASON_PREFIX,
+  SUBAGENT_REJECT_MESSAGE,
+  SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX,
+} from '../../utils/rejectionMessages.js'
 import { SessionBrowserGrants } from '../browserHost/grants.js'
 import { setServerEndpoint } from '../ws/sessionRuntime.js'
 
@@ -133,6 +140,43 @@ describe('WebSocket permission replies', () => {
     __resetWebSocketHandlerStateForTests()
     mock.restore()
   })
+
+  for (const [agentId, reason, expected] of [
+    [undefined, undefined, REJECT_MESSAGE],
+    [undefined, '  ', REJECT_MESSAGE],
+    [undefined, '  show the diff first  ', `${REJECT_MESSAGE_WITH_REASON_PREFIX}show the diff first`],
+    ['worker', undefined, SUBAGENT_REJECT_MESSAGE],
+    ['worker', '  ', SUBAGENT_REJECT_MESSAGE],
+    ['worker', '  use Read  ', `${SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX}use Read`],
+  ] as const) {
+    it(`sends the CLI rejection for ${agentId ?? 'main'} with feedback ${JSON.stringify(reason)}`, () => {
+      const sessionId = crypto.randomUUID()
+      fakeCli()
+      const sdk = spyOn(conversationService as unknown as {
+        sendSdkMessage(id: string, payload: unknown): boolean
+      }, 'sendSdkMessage').mockReturnValue(true)
+      const { events } = translateCliOutput({
+        type: 'control_request',
+        request_id: 'req',
+        request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {}, agent_id: agentId },
+      }, createStreamState())
+      for (const event of events) sessionStateStore.apply(sessionId, event)
+      const desktop = makeClientSocket(sessionId)
+      handleWebSocket.open(desktop)
+      handleWebSocket.message(desktop, JSON.stringify({
+        type: 'permission_response', requestId: 'req', allowed: false, reason,
+      }))
+      expect(sdk.mock.calls.at(-1)?.[1]).toMatchObject({
+        response: {
+          request_id: 'req',
+          response: {
+            behavior: 'deny',
+            message: expected,
+          },
+        },
+      })
+    })
+  }
 
   it('takes the first reply, tells every client who answered, and rejects later replies', () => {
     const sessionId = `permission-first-${crypto.randomUUID()}`

@@ -1,3 +1,4 @@
+import { rejectionMessage } from '../../utils/rejectionMessages.js'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { ProviderService } from './providerService.js'
@@ -74,6 +75,8 @@ export type ProcessLifecycleEvent = {
 export type ProcessLifecycleListener = (event: ProcessLifecycleEvent) => void
 
 export type PermissionReplyContext = {
+  agentId?: string
+  reason?: string
   toolName: string
   suggestions?: unknown[]
 }
@@ -543,6 +546,7 @@ export class ConversationService {
     updatedInput?: Record<string, unknown>,
     pendingRequest?: PermissionReplyContext,
   ): boolean {
+    const reason = pendingRequest?.reason?.trim()
     return this.sendSdkMessage(sessionId, {
       type: 'control_response',
       response: {
@@ -563,7 +567,10 @@ export class ConversationService {
                   }
                 : {}),
             }
-          : { behavior: 'deny', message: 'User denied via UI' },
+          : {
+              behavior: 'deny',
+              message: rejectionMessage(!!pendingRequest?.agentId, reason),
+            },
       },
     })
   }
