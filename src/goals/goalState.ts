@@ -17,7 +17,13 @@ import {
 import type { PromptHook } from '../utils/settings/types.js'
 import type { HookBlockingError } from '../types/hooks.js'
 import { PROMPT_HOOK_UNMET_PREFIX } from '../utils/hooks/execPromptHook.js'
-import { GOAL_HOOK_MARKER, isGoalPromptHookCommand } from './goalHookMarker.js'
+import {
+  GOAL_HOOK_MARKER,
+  GOAL_LIMIT_OUTPUT_PREFIX,
+  isGoalPromptHookCommand,
+  MAX_GOAL_CONTINUATIONS,
+} from './goalHookMarker.js'
+export { MAX_GOAL_CONTINUATIONS } from './goalHookMarker.js'
 
 export type ThreadGoal = {
   threadId: string
@@ -30,7 +36,6 @@ export type ParsedGoalCommand =
   | { type: 'clear' }
   | { type: 'set'; objective: string }
 
-export const MAX_GOAL_CONTINUATIONS = 10
 const GOAL_HOOK_TIMEOUT_SECONDS = 45
 const RESERVED_GOAL_ARGS = new Set(['status', 'pause', 'resume', 'complete'])
 const goalsByThread = new Map<string, ThreadGoal>()
@@ -150,7 +155,7 @@ export function goalContinuationText(
 }
 
 export function goalLimitReachedText(blockingError: HookBlockingError): string {
-  return `${goalLimitOutputPrefix()}${evaluatorMissingText(blockingError)}`
+  return `${GOAL_LIMIT_OUTPUT_PREFIX}${evaluatorMissingText(blockingError)}`
 }
 
 export function isGoalLocalCommandOutputContent(content: string): boolean {
@@ -253,12 +258,8 @@ function looksLikeGoalStatusOutput(output: string): boolean {
     trimmed === 'Goal cleared.' ||
     trimmed === 'Goal marked complete.' ||
     trimmed === 'No active goal.' ||
-    trimmed.startsWith(goalLimitOutputPrefix())
+    trimmed.startsWith(GOAL_LIMIT_OUTPUT_PREFIX)
   )
-}
-
-function goalLimitOutputPrefix(): string {
-  return `Continued ${MAX_GOAL_CONTINUATIONS} times in a row; the evaluator says this is still missing: `
 }
 
 function evaluatorMissingText(blockingError: HookBlockingError): string {

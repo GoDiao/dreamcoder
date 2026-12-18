@@ -2295,7 +2295,6 @@ describe('chatStore history mapping', () => {
       status: 'active',
       objective: 'ship the smoke test',
       budget: '0 / 2,000 tokens',
-      continuations: '0',
     })
 
     useChatStore.getState().handleServerMessage(TEST_SESSION_ID, {
@@ -2318,7 +2317,6 @@ describe('chatStore history mapping', () => {
       status: 'active',
       objective: 'ship the replacement target',
       budget: '0 / unlimited tokens',
-      continuations: '0',
     })
   })
 
@@ -2332,7 +2330,6 @@ describe('chatStore history mapping', () => {
             status: 'active',
             objective: 'ship the smoke test',
             budget: '0 / 2,000 tokens',
-            continuations: '0',
             updatedAt: 1,
           },
         }),

@@ -204,9 +204,7 @@ function GoalEventCard({ message }: { message: GoalEvent }) {
   const [expanded, setExpanded] = useState(true)
   const titleKey = (message.action === 'status'
     ? 'chat.goalEvent.statusTitle'
-    : message.action === 'limit_reached'
-      ? 'chat.goalEvent.limitReached'
-      : `chat.goalEvent.${message.action}`) as TranslationKey
+    : `chat.goalEvent.${message.action}`) as TranslationKey
   const title = t(titleKey) === titleKey ? t('chat.goalEvent.message') : t(titleKey)
   const reason = message.action === 'limit_reached' ? message.message : undefined
   const body = message.objective

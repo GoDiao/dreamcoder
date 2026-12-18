@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { SessionService } from '../services/sessionService.js'
+import { GOAL_LIMIT_OUTPUT_PREFIX } from '../../goals/goalHookMarker.js'
 import { collectTaskNotifications, entriesToMessages, type MessageEntry } from '../transcript/entries.js'
 import {
   collectAgentNotifications,
@@ -300,7 +301,7 @@ describe('interpretTranscript', () => {
         id: 'goal-limit',
         type: 'system',
         timestamp: '2026-04-06T00:00:02.000Z',
-        content: '<local-command-stdout>Continued 10 times in a row; the evaluator says this is still missing: 2 tests still failing</local-command-stdout>',
+        content: `<local-command-stdout>${GOAL_LIMIT_OUTPUT_PREFIX}2 tests still failing</local-command-stdout>`,
       },
     ])
 

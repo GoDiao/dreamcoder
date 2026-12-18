@@ -10,6 +10,7 @@ import {
 } from '../services/repositoryLaunchService.js'
 import { conversationService } from '../services/conversationService.js'
 import { clearCommandsCache } from '../../commands.js'
+import { GOAL_LIMIT_OUTPUT_PREFIX } from '../../goals/goalHookMarker.js'
 import { parseJSONL } from '../../utils/json.js'
 import { createSessionBranch } from '../../utils/sessionBranching.js'
 import { sanitizePath } from '../../utils/sessionStoragePortable.js'
@@ -837,7 +838,7 @@ describe('SessionService', () => {
         isSidechain: false,
         type: 'system',
         subtype: 'local_command',
-        content: '<local-command-stdout>Continued 10 times in a row; the evaluator says this is still missing: 2 tests still failing</local-command-stdout>',
+        content: `<local-command-stdout>${GOAL_LIMIT_OUTPUT_PREFIX}2 tests still failing</local-command-stdout>`,
         level: 'info',
         timestamp: '2026-01-01T00:00:01.000Z',
         uuid: 'goal-limit',
@@ -851,7 +852,7 @@ describe('SessionService', () => {
       {
         id: 'goal-limit',
         type: 'system',
-        content: expect.stringContaining('Continued 10 times in a row'),
+        content: expect.stringContaining(GOAL_LIMIT_OUTPUT_PREFIX),
       },
       {
         type: 'assistant',

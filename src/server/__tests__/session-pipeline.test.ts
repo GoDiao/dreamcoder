@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 import { OutputPipeline } from '../session/outputPipeline.js'
+import { GOAL_LIMIT_OUTPUT_PREFIX } from '../../goals/goalHookMarker.js'
 import type { SessionStateEvent } from '../session/state/types.js'
 import type { ServerMessage } from '../ws/protocol.js'
 import {
@@ -141,7 +142,7 @@ describe('output pipeline', () => {
     source.callbacks[0]!({
       type: 'system',
       subtype: 'local_command',
-      content: '<local-command-stdout>Continued 10 times in a row; the evaluator says this is still missing: 2 tests still failing</local-command-stdout>',
+      content: `<local-command-stdout>${GOAL_LIMIT_OUTPUT_PREFIX}2 tests still failing</local-command-stdout>`,
       uuid: 'goal-limit',
       session_id: 's1',
     })
@@ -164,7 +165,6 @@ describe('output pipeline', () => {
       objective: 'ship the smoke test',
       message: '2 tests still failing',
     })
-    expect(store.get('s1').activeGoal?.continuations).toBeUndefined()
   })
 
   it('starts each process generation with a fresh stream state', () => {

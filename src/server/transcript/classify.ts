@@ -7,6 +7,7 @@
  * translator (`ws/handler.ts`) share these rules.
  */
 import type { MemoryEventFile } from './items.js'
+import { GOAL_LIMIT_OUTPUT_PREFIX, MAX_GOAL_CONTINUATIONS } from '../../goals/goalHookMarker.js'
 
 export const COMPACT_SUMMARY_PREFIX =
   'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.'
@@ -201,8 +202,6 @@ export function isCompactCommandOutput(output: string): boolean {
   return /^Compacted(?:\s|$)/.test(output.trim())
 }
 
-const GOAL_LIMIT_OUTPUT = /^Continued (\d+) times in a row; the evaluator says this is still missing:\s*([\s\S]*)$/
-
 export function isGoalCommandOutput(output: string): boolean {
   const trimmed = output.trim()
   return (
@@ -211,7 +210,7 @@ export function isGoalCommandOutput(output: string): boolean {
     trimmed === 'Goal cleared.' ||
     trimmed === 'Goal marked complete.' ||
     trimmed === 'No active goal.' ||
-    GOAL_LIMIT_OUTPUT.test(trimmed)
+    trimmed.startsWith(GOAL_LIMIT_OUTPUT_PREFIX)
   )
 }
 
@@ -235,12 +234,11 @@ export function parseGoalEvent(output: string, command?: LocalCommand | null): G
     return { action: 'message', message: trimmed }
   }
 
-  const limitReached = trimmed.match(GOAL_LIMIT_OUTPUT)
-  if (limitReached) {
+  if (trimmed.startsWith(GOAL_LIMIT_OUTPUT_PREFIX)) {
     return {
       action: 'limit_reached',
-      continuations: limitReached[1],
-      message: limitReached[2]!.trim() || undefined,
+      continuations: String(MAX_GOAL_CONTINUATIONS),
+      message: trimmed.slice(GOAL_LIMIT_OUTPUT_PREFIX.length).trim() || undefined,
     }
   }
 

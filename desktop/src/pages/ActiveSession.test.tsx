@@ -195,7 +195,6 @@ describe('ActiveSession task polling', () => {
             status: 'active',
             objective: 'ship the smoke test',
             budget: '0 / 2,000 tokens',
-            continuations: '0',
             timestamp: 1,
           }],
           activeGoal: {
@@ -203,7 +202,6 @@ describe('ActiveSession task polling', () => {
             status: 'active',
             objective: 'ship the smoke test',
             budget: '0 / 2,000 tokens',
-            continuations: '0',
             updatedAt: 1,
           },
           chatState: 'thinking',
