@@ -12,6 +12,7 @@ export type H5RequestContext = {
 }
 
 export const DESKTOP_APP_ORIGIN = 'dreamcoder://localhost'
+export const DEFAULT_TRUSTED_DESKTOP_ORIGINS: ReadonlySet<string> = new Set([DESKTOP_APP_ORIGIN])
 
 const IPV4_LOOPBACK_PATTERN =
   /^127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
@@ -82,13 +83,12 @@ export function resolveTrustedDesktopOrigins(
 
 export function isTrustedDesktopOrigin(
   origin: string | null | undefined,
-  trustedOrigins?: ReadonlySet<string>,
+  trustedOrigins: ReadonlySet<string>,
 ): boolean {
   if (!origin) {
     return false
   }
-  const allowed = trustedOrigins ?? resolveTrustedDesktopOrigins()
-  return allowed.has(origin)
+  return trustedOrigins.has(origin)
 }
 
 function isWebSocketUpgradeRequest(request: Request, url: URL): boolean {
@@ -137,7 +137,8 @@ export function classifyH5Request(
   }
 
   const origin = request.headers.get('Origin')
-  const enforceDesktopToken = Boolean(context.requireDesktopToken) || context.desktopToken !== undefined
+  const enforceDesktopToken = Boolean(context.requireDesktopToken)
+  const trustedDesktopOrigins = context.trustedDesktopOrigins ?? DEFAULT_TRUSTED_DESKTOP_ORIGINS
 
   if (url.pathname.startsWith('/sdk/') && !origin) {
     return 'internal-sdk'
@@ -156,7 +157,7 @@ export function classifyH5Request(
   }
 
   if (origin) {
-    if (!isTrustedDesktopOrigin(origin, context.trustedDesktopOrigins)) {
+    if (!isTrustedDesktopOrigin(origin, trustedDesktopOrigins)) {
       return 'h5-browser'
     }
     if (request.method === 'OPTIONS') {
@@ -227,7 +228,8 @@ export function shouldBlockDisabledH5Access({
     isLoopbackHost(context.clientAddress!)
   ) {
     const origin = request.headers.get('Origin')
-    if (!origin || isTrustedDesktopOrigin(origin, context.trustedDesktopOrigins)) {
+    const trustedDesktopOrigins = context.trustedDesktopOrigins ?? DEFAULT_TRUSTED_DESKTOP_ORIGINS
+    if (!origin || isTrustedDesktopOrigin(origin, trustedDesktopOrigins)) {
       return false
     }
   }

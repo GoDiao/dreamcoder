@@ -254,7 +254,8 @@ SESSION_B="${SESSION_INFO##* }"
 
 AB_A=(agent-browser --session "${SESSION_NAME_A}")
 AB_B=(agent-browser --session "${SESSION_NAME_B}")
-APP_URL="http://127.0.0.1:${WEB_PORT}"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/e2e-h5-auth.sh"
+APP_URL="$(e2e_prepare_h5_url "http://127.0.0.1:${API_PORT}" "http://127.0.0.1:${WEB_PORT}")"
 
 setup_browser() {
   local session_id="$1"

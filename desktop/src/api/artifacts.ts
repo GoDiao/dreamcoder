@@ -1,4 +1,4 @@
-import { api, getApiUrl } from './client'
+import { api, getBaseUrl } from './client'
 import type { ArtifactCopyResult, ArtifactListItem, ArtifactOpenTarget } from '../types/artifact'
 
 type ArtifactUserWrite = { dir: string; files: string[]; latestMtimeMs: number }
@@ -37,5 +37,5 @@ export const artifactsApi = {
 }
 
 export function artifactThumbnailUrl(id: string, version: number) {
-  return getApiUrl(`/api/artifacts/thumbnail?${new URLSearchParams({ id, v: String(version) }).toString()}`)
+  return `${getBaseUrl()}/api/artifacts/thumbnail?${new URLSearchParams({ id, v: String(version) }).toString()}`
 }

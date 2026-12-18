@@ -235,6 +235,22 @@ describe('AppShell boot flow', () => {
     expect(screen.queryByText('app.serverFailed')).not.toBeInTheDocument()
   })
 
+  it('translates h5-disabled errors through i18n in the H5 connection view', async () => {
+    mocks.initializeDesktopServerUrl.mockRejectedValueOnce(
+      Object.assign(new Error('raw disabled message'), {
+        name: 'H5ConnectionRequiredError',
+        serverUrl: 'http://127.0.0.1:3456',
+        reason: 'h5-disabled',
+      }),
+    )
+
+    render(<AppShell />)
+
+    expect(await screen.findByText('h5 connection view')).toBeInTheDocument()
+    expect(screen.getByText('h5Auth.disabledError')).toBeInTheDocument()
+    expect(screen.queryByText('raw disabled message')).not.toBeInTheDocument()
+  })
+
   it('shows the H5 connection view for unreachable remote browser startup failures', async () => {
     mocks.initializeDesktopServerUrl.mockRejectedValueOnce(
       Object.assign(new Error('Unable to reach https://remote.example.com. Check the server URL or network access.'), {

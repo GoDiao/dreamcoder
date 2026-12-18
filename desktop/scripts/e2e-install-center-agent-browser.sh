@@ -131,6 +131,9 @@ SKILL_DIR="${CONFIG_DIR}/skills/ui-ux-pro-max"
 wait_for_http "${BASE_URL}/health"
 wait_for_http "http://127.0.0.1:${WEB_PORT}"
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/e2e-h5-auth.sh"
+WEB_URL="$(e2e_prepare_h5_url "${BASE_URL}" "${WEB_URL}")"
+
 ${AB} open "${WEB_URL}"
 ${AB} click 'button:has-text("Settings")'
 ${AB} click 'button:has-text("Install")'

@@ -1,4 +1,4 @@
-import { isTrustedDesktopOrigin } from '../h5AccessPolicy.js'
+import { DEFAULT_TRUSTED_DESKTOP_ORIGINS, isTrustedDesktopOrigin } from '../h5AccessPolicy.js'
 
 export function corsHeaders(origin?: string | null): Record<string, string> {
   const allowedOrigin = origin || 'http://localhost:3000'
@@ -46,7 +46,10 @@ export async function resolveCors(
     }
   }
 
-  if (options.explicitAuthRequired || isTrustedDesktopOrigin(origin, options.trustedDesktopOrigins)) {
+  if (
+    options.explicitAuthRequired ||
+    isTrustedDesktopOrigin(origin, options.trustedDesktopOrigins ?? DEFAULT_TRUSTED_DESKTOP_ORIGINS)
+  ) {
     return {
       allowed: true,
       rejected: false,

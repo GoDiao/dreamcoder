@@ -27,7 +27,7 @@
 - 不支持跨域 iframe 内的元素（第一版）。
 - 不新增运行时依赖。
 - 与其他浏览器工具的对比基准不在本 PR（见「后续工作」）。
-- 不修 sidecar 把回环 Origin 视为本地可信的既有问题（见威胁模型），另开 issue。
+- sidecar 回环信任加固已在 #325（#220）实现：桌面端启动令牌与受信任 Origin 校验已接入 `classifyH5Request`（见威胁模型）。
 
 ## 现状
 
@@ -281,7 +281,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
 - **已信任来源上无额外闸门**：Agent 能点提交、发消息。
 - **Agent 有 shell**：同一用户的 shell 能做的事，授权拦不住。本设计做到的：通道令牌经标准输入传递，不在环境、命令行或文件里；授权回复和信任列表写入只走主进程通道，shell 不能通过开放的 WebSocket 或 HTTP 接口自己批准。做不到的：信任列表文件在磁盘上，shell 可以直接改写；已读进上下文的内容诱导 Agent 在 Bypass 模式下执行命令，无法做污点追踪。已记录为缺口。
 - **会话令牌**：每个会话的 MCP 令牌与地址仍经 CLI 子进程的环境到达（`src/server/browserHost/childEnv.ts`）。`setupBrowserControlMCP`（`src/main.tsx` 传入 `process.env`）读完立即把这两个变量从 `process.env` 删除，之后由 CLI 拉起的进程（Bash 工具、钩子、stdio MCP 服务器）不再继承。没有补上的缺口：CLI 进程启动时的初始环境，同一用户的其他进程仍能读到（例如 macOS 上的 `ps eww`，推断，未实测），拿到令牌就能驱动该会话的标签。这一条暂时接受。与通道令牌（上面已否决环境传递）的区别：通道令牌能以主进程身份连上通道，回复授权、改信任列表；会话令牌按会话签发，只给该会话的浏览器工具，授权在 sidecar，绕过 MCP 层得不到更多权限。
-- **既有问题，不在本 PR 修**：`h5AccessPolicy.ts` 的 `classifyH5Request` 把回环且无 Origin（或任何回环 Origin）的请求视为本地可信。后果：现有的工具权限提示（`permission_response`）同样能被 Agent 的 shell 自己回复；Agent 打开的 localhost 页面若被第三方内容攻陷，可能请求 sidecar 的本地接口。Agent 自己也能走到回环页面：导航到本地页面（`http://localhost:*`、`127.0.0.1:*`、`dreamcoder-project://`）和在其上 `evaluate` 都不需要授权，所以 Agent 控制的回环页面，不需要 shell 就是通向 sidecar 回环可信路由的一条路径。这一条与 `classifyH5Request` 的修复一并跟踪，不在本 PR 修；读代码得出，没有实测；尚未建 issue。
+- **回环信任加固（已在 #325 / #220 实现）**：此前 `h5AccessPolicy.ts` 的 `classifyH5Request` 会把回环且无 Origin 或任意回环 Origin 的请求视为本地可信。该问题已在 #325（#220）中修复：桌面端启动 sidecar 时强制 `--desktop-auth` 并经标准输入传递 `desktopToken`，`classifyH5Request` 仅信任桌面端 Origin（`dreamcoder://localhost` 或显式配置的回环开发地址）并校验 `desktopToken`，本地代理 `/proxy/` 校验独立的每启动 `proxyToken`；Agent 的 shell 与任意本地网页均不再被当作本地可信桌面端。同时浏览器授权继续只走主进程认证通道作为纵深防御。
 
 ## Windows
 
@@ -342,7 +342,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
   - 对外宣传只引用这个基准里用真产品跑出的结果。
   - 预算：专用 OpenRouter 测试 key 每周 1 美元，只够小规模试跑，正式跑要另行决定预算和模型。
 - **通配子域信任**、**跨域 iframe 支持**：有需求再做。
-- **sidecar 把回环 Origin 视为本地可信**的既有问题：另开 issue。
+- **sidecar 回环信任加固**：已在 #325（#220）完成。
 
 ## 待决
 

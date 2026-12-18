@@ -146,6 +146,7 @@ export type StartServerOptions = {
   desktopAuth?: boolean
   desktopToken?: string | null
   stdinStream?: ReadableStream<Uint8Array> | null
+  onLaunchTokenError?: (error: unknown) => void
 }
 
 const LAUNCH_TOKEN_READ_TIMEOUT_MS = 2_000
@@ -170,21 +171,34 @@ export function startServer(port = PORT, host = HOST, options?: StartServerOptio
   ProviderService.setProxyToken(proxyToken)
   const h5AccessService = new H5AccessService()
 
+  const needStdinDesktopToken = requireDesktopToken && !desktopToken
   const tokenStream = options?.stdinStream !== undefined
     ? options.stdinStream
     : (!process.stdin.isTTY && options?.desktopToken === undefined ? Bun.stdin.stream() : null)
-  const launchTokensReady = tokenStream
+  const launchTokensReady = needStdinDesktopToken || tokenStream
     ? startLaunchTokenReader(
       browserHostChannel,
       tokenStream,
       (token) => {
         desktopToken = token
       },
-      { timeoutMs: LAUNCH_TOKEN_READ_TIMEOUT_MS },
+      {
+        timeoutMs: LAUNCH_TOKEN_READ_TIMEOUT_MS,
+        requireTokens: needStdinDesktopToken,
+      },
     )
-    : Promise.resolve()
+    : Promise.resolve({ browserHostToken: null, desktopToken: null })
 
   let server: ReturnType<typeof Bun.serve<ServerSocketData>>
+
+  if (needStdinDesktopToken) {
+    void launchTokensReady.catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error(`[Server] Fatal startup error: ${message}`)
+      server?.stop(true)
+      options?.onLaunchTokenError?.(error)
+    })
+  }
 
   try {
     server = Bun.serve<ServerSocketData>({
@@ -194,7 +208,7 @@ export function startServer(port = PORT, host = HOST, options?: StartServerOptio
 
       async fetch(req, server) {
         if (requireDesktopToken && !desktopToken) {
-          await launchTokensReady
+          await launchTokensReady.catch(() => undefined)
         }
         await ensurePersistentStorageUpgraded()
         const url = new URL(req.url)
@@ -238,10 +252,7 @@ export function startServer(port = PORT, host = HOST, options?: StartServerOptio
           return h5AccessDisabledResponse()
         }
 
-        if (
-          isDesktopOnlyPath(url.pathname) &&
-          classifyH5Request(req, url, h5RequestContext) !== 'local-trusted'
-        ) {
+        if (isDesktopOnlyPath(url.pathname) && classifyH5Request(req, url, h5RequestContext) !== 'local-trusted') {
           return desktopOnlyRejectedResponse()
         }
 
@@ -506,6 +517,10 @@ process.on('exit', () => {
 })
 
 if (import.meta.main) {
-  startServer()
+  startServer(PORT, HOST, {
+    onLaunchTokenError: () => {
+      process.exit(1)
+    },
+  })
   void startModelsDevRefresh()
 }

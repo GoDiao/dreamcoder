@@ -1034,7 +1034,6 @@ export const zh: Record<TranslationKey, string> = {
   'settings.general.h5AccessStatusEnabled': '已启用',
   'settings.general.h5AccessTokenPreview': '令牌预览',
   'settings.general.h5AccessDisabledValue': '未启用',
-  'settings.general.h5AccessDisabledError': 'H5 访问未启用。请先在本地桌面端开启 H5 访问。',
   'settings.general.h5AccessDisable': '关闭',
   'settings.general.h5AccessGenerateToken': '生成令牌',
   'settings.general.h5AccessRegenerate': '重新生成令牌',
@@ -2150,4 +2149,5 @@ export const zh: Record<TranslationKey, string> = {
   'cuaTool.action.get_browser_state': '读取浏览器页面',
   'cuaTool.action.page': '操作网页',
   'cuaTool.action.check_permissions': '检查系统权限',
+  'h5Auth.disabledError': 'H5 访问未启用。请先在本地桌面端开启 H5 访问。',
 }

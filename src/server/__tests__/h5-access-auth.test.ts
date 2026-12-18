@@ -944,13 +944,23 @@ describe('remote H5 auth and CORS integration', () => {
     })
     expect(wrongKeyCliProxy.status).toBe(401)
 
-    const validProxyToken = ProviderService.getProxyToken()
+    const providerService = new ProviderService()
+    const proxyProvider = await providerService.addProvider({
+      presetId: 'custom',
+      name: 'Proxy Token Verification',
+      apiKey: 'upstream-secret-key',
+      baseUrl: 'https://api.openai.example/v1',
+      apiFormat: 'openai_chat',
+      models: [{ id: 'gpt-5-mini' }],
+    })
+    const runtimeEnv = await providerService.getProviderRuntimeEnv(proxyProvider.id)
+    const validProxyToken = runtimeEnv.ANTHROPIC_API_KEY
     expect(validProxyToken).toMatch(/^[0-9a-f]{64}$/)
     const authedCliProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': validProxyToken!,
+        'x-api-key': validProxyToken,
       },
       body: JSON.stringify({ model: 'test', messages: [] }),
     })
@@ -978,13 +988,23 @@ describe('remote H5 auth and CORS integration', () => {
     })
     expect(wrongTokenProxy.status).toBe(403)
 
-    const validProxyToken = ProviderService.getProxyToken()
+    const providerService = new ProviderService()
+    const proxyProvider = await providerService.addProvider({
+      presetId: 'custom',
+      name: 'Proxy Token Disabled H5 Verification',
+      apiKey: 'upstream-secret-key',
+      baseUrl: 'https://api.openai.example/v1',
+      apiFormat: 'openai_chat',
+      models: [{ id: 'gpt-5-mini' }],
+    })
+    const runtimeEnv = await providerService.getProviderRuntimeEnv(proxyProvider.id)
+    const validProxyToken = runtimeEnv.ANTHROPIC_API_KEY
     expect(validProxyToken).toMatch(/^[0-9a-f]{64}$/)
     const validTokenProxy = await fetch(`${baseUrl}/proxy/v1/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': validProxyToken!,
+        'x-api-key': validProxyToken,
       },
       body: JSON.stringify({ model: 'test', messages: [] }),
     })
@@ -1022,5 +1042,26 @@ describe('remote H5 auth and CORS integration', () => {
       },
     })
     expect(response.status).toBe(200)
+  })
+
+  test('exits non-zero with an error on stderr when --desktop-auth stdin tokens are missing or malformed', async () => {
+    const port = randomPort()
+    const proc = Bun.spawn(
+      [process.execPath, 'run', 'src/server/index.ts', '--host', '127.0.0.1', '--port', String(port), '--desktop-auth'],
+      {
+        stdin: new TextEncoder().encode('malformed-secret-token\n'),
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { ...process.env, CLAUDE_CONFIG_DIR: tmpDir },
+      },
+    )
+
+    const [exitCode, stderr] = await Promise.all([
+      proc.exited,
+      new Response(proc.stderr).text(),
+    ])
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain('Required desktop launch tokens')
+    expect(stderr).not.toContain('malformed-secret-token')
   })
 })

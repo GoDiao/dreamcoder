@@ -1,4 +1,4 @@
-import { api, getApiUrl } from './client'
+import { api, getBaseUrl } from './client'
 
 type DirEntry = {
   name: string
@@ -30,6 +30,6 @@ export const filesystemApi = {
   },
 
   fileUrl(path: string) {
-    return getApiUrl(`/api/filesystem/file?path=${encodeURIComponent(path)}`)
+    return `${getBaseUrl()}/api/filesystem/file?path=${encodeURIComponent(path)}`
   },
 }

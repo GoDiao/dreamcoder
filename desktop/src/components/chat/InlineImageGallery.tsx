@@ -62,30 +62,31 @@ export function InlineImageGallery({ text }: Props) {
         </div>
         <div className={`grid gap-2 ${images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
           {images.map((img, i) => (
-            <button
-              key={img.src}
-              type="button"
-              onClick={() => setActiveIndex(i)}
-              style={failedSrcs.has(img.src) ? { display: 'none' } : undefined}
-              className="group relative overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm transition-all hover:shadow-md hover:border-primary/40"
-            >
-              <AuthImage
-                src={img.src}
-                alt={img.name}
-                loading="lazy"
-                className="w-full object-cover"
-                style={{ maxHeight: images.length === 1 ? 400 : 240 }}
-                onError={() => markFailed(img.src)}
-              />
-              <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/20 group-hover:opacity-100">
-                <span className="rounded-full bg-white/90 p-2 text-foreground shadow-lg" aria-hidden="true"><MaximizeIcon size={20} /></span>
-              </div>
-              <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-2.5 pb-2 pt-6">
-                <span className="text-3xs font-medium text-white/90 drop-shadow-sm">
-                  {img.name}
-                </span>
-              </div>
-            </button>
+            failedSrcs.has(img.src) ? null : (
+              <button
+                key={img.src}
+                type="button"
+                onClick={() => setActiveIndex(i)}
+                className="group relative overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm transition-all hover:shadow-md hover:border-primary/40"
+              >
+                <AuthImage
+                  src={img.src}
+                  alt={img.name}
+                  loading="lazy"
+                  className="w-full object-cover"
+                  style={{ maxHeight: images.length === 1 ? 400 : 240 }}
+                  onError={() => markFailed(img.src)}
+                />
+                <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/20 group-hover:opacity-100">
+                  <span className="rounded-full bg-white/90 p-2 text-foreground shadow-lg" aria-hidden="true"><MaximizeIcon size={20} /></span>
+                </div>
+                <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-2.5 pb-2 pt-6">
+                  <span className="text-3xs font-medium text-white/90 drop-shadow-sm">
+                    {img.name}
+                  </span>
+                </div>
+              </button>
+            )
           ))}
         </div>
       </div>

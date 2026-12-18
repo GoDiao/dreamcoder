@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import {
   classifyH5Request,
+  DEFAULT_TRUSTED_DESKTOP_ORIGINS,
   DESKTOP_APP_ORIGIN,
   isLoopbackHost,
   isTrustedDesktopOrigin,
@@ -71,18 +72,18 @@ describe('h5AccessPolicy', () => {
   })
 
   test('trusts only the desktop app origin and explicitly configured loopback dev origin', () => {
-    expect(isTrustedDesktopOrigin(DESKTOP_APP_ORIGIN)).toBe(true)
-    expect(isTrustedDesktopOrigin(null)).toBe(false)
-    expect(isTrustedDesktopOrigin('')).toBe(false)
-    expect(isTrustedDesktopOrigin('null')).toBe(false)
-    expect(isTrustedDesktopOrigin('not a url')).toBe(false)
-    expect(isTrustedDesktopOrigin('dreamcoder://localhost/')).toBe(false)
-    expect(isTrustedDesktopOrigin('dreamcoder://localhost:1234')).toBe(false)
-    expect(isTrustedDesktopOrigin('dreamcoder-project://localhost')).toBe(false)
-    expect(isTrustedDesktopOrigin('http://localhost:8080')).toBe(false)
-    expect(isTrustedDesktopOrigin('http://127.0.0.1:5179')).toBe(false)
-    expect(isTrustedDesktopOrigin('http://[::1]:3000')).toBe(false)
-    expect(isTrustedDesktopOrigin('https://evil.example.com')).toBe(false)
+    expect(isTrustedDesktopOrigin(DESKTOP_APP_ORIGIN, DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(true)
+    expect(isTrustedDesktopOrigin(null, DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('null', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('not a url', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('dreamcoder://localhost/', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('dreamcoder://localhost:1234', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('dreamcoder-project://localhost', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('http://localhost:8080', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('http://127.0.0.1:5179', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('http://[::1]:3000', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
+    expect(isTrustedDesktopOrigin('https://evil.example.com', DEFAULT_TRUSTED_DESKTOP_ORIGINS)).toBe(false)
 
     const withDev = resolveTrustedDesktopOrigins('http://localhost:1420/app')
     expect(isTrustedDesktopOrigin('http://localhost:1420', withDev)).toBe(true)

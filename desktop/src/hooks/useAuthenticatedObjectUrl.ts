@@ -1,37 +1,34 @@
 import { useEffect, useState } from 'react'
-import { getApiUrl, getAuthHeaders, getAuthToken, getBaseUrl } from '../api/client'
-
-function resolveProtectedFetchUrl(src: string | undefined, token: string | null): string | null {
-  if (!src || !token) {
-    return null
-  }
-  if (src.startsWith('data:') || src.startsWith('blob:')) {
-    return null
-  }
-  if (src.startsWith('/api/')) {
-    return getApiUrl(src)
-  }
-  try {
-    const parsed = new URL(src)
-    const base = new URL(getBaseUrl())
-    if (parsed.origin === base.origin && parsed.pathname.startsWith('/api/')) {
-      return src
-    }
-  } catch {
-    return null
-  }
-  return null
-}
+import { ApiError, fetchApiBlob, getAuthToken, resolveProtectedApiUrl } from '../api/client'
 
 type ResolvedObjectUrl = {
   src: string | undefined
   failed: boolean
   loading: boolean
+  ref: (node: HTMLElement | null) => void
 }
 
-export function useAuthenticatedObjectUrl(src: string | undefined): ResolvedObjectUrl {
+type UseAuthenticatedObjectUrlOptions = {
+  lazy?: boolean
+}
+
+function safePathname(url: string): string {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return url.split('?')[0] ?? url
+  }
+}
+
+export function useAuthenticatedObjectUrl(
+  src: string | undefined,
+  options?: UseAuthenticatedObjectUrlOptions,
+): ResolvedObjectUrl {
   const token = getAuthToken()
-  const fetchUrl = resolveProtectedFetchUrl(src, token)
+  const fetchUrl = token ? resolveProtectedApiUrl(src) : null
+  const requestKey = fetchUrl && token ? `${fetchUrl}\0${token}` : null
+  const [node, setNode] = useState<HTMLElement | null>(null)
+  const [visibleForKey, setVisibleForKey] = useState<string | null>(null)
   const [state, setState] = useState<{
     forKey: string | null
     objectUrl: string | null
@@ -41,10 +38,33 @@ export function useAuthenticatedObjectUrl(src: string | undefined): ResolvedObje
     objectUrl: null,
     failed: false,
   })
-  const requestKey = fetchUrl && token ? `${fetchUrl}\0${token}` : null
+
+  const needsLazy = Boolean(options?.lazy && requestKey && typeof IntersectionObserver !== 'undefined')
+  const shouldFetch = Boolean(requestKey && (!needsLazy || visibleForKey === requestKey))
 
   useEffect(() => {
-    if (!fetchUrl || !requestKey) {
+    if (!needsLazy || !requestKey || visibleForKey === requestKey || !node) {
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleForKey(requestKey)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '200px' },
+    )
+    observer.observe(node)
+
+    return () => {
+      observer.disconnect()
+    }
+  }, [needsLazy, node, requestKey, visibleForKey])
+
+  useEffect(() => {
+    if (!fetchUrl || !requestKey || !shouldFetch) {
       return
     }
 
@@ -52,16 +72,7 @@ export function useAuthenticatedObjectUrl(src: string | undefined): ResolvedObje
     let active = true
     let createdUrl: string | null = null
 
-    void fetch(fetchUrl, {
-      headers: getAuthHeaders(),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
-        }
-        return response.blob()
-      })
+    void fetchApiBlob(fetchUrl, controller.signal)
       .then((blob) => {
         if (!active) {
           return
@@ -69,10 +80,15 @@ export function useAuthenticatedObjectUrl(src: string | undefined): ResolvedObje
         createdUrl = URL.createObjectURL(blob)
         setState({ forKey: requestKey, objectUrl: createdUrl, failed: false })
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active || controller.signal.aborted) {
           return
         }
+        const status = error instanceof ApiError ? error.status : undefined
+        console.warn('[AuthImage] Failed to load protected image', {
+          pathname: safePathname(fetchUrl),
+          ...(status !== undefined ? { status } : {}),
+        })
         setState({ forKey: requestKey, objectUrl: null, failed: true })
       })
 
@@ -83,19 +99,20 @@ export function useAuthenticatedObjectUrl(src: string | undefined): ResolvedObje
         URL.revokeObjectURL(createdUrl)
       }
     }
-  }, [fetchUrl, requestKey])
+  }, [fetchUrl, requestKey, shouldFetch])
 
   if (!requestKey) {
-    return { src, failed: false, loading: false }
+    return { src, failed: false, loading: false, ref: setNode }
   }
 
   if (state.forKey !== requestKey) {
-    return { src: undefined, failed: false, loading: true }
+    return { src: undefined, failed: false, loading: true, ref: setNode }
   }
 
   return {
     src: state.objectUrl ?? undefined,
     failed: state.failed,
     loading: false,
+    ref: setNode,
   }
 }

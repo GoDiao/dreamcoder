@@ -93,4 +93,30 @@ describe('reading launch tokens from stdin', () => {
   test('does nothing when there is no stdin stream', async () => {
     await startLaunchTokenReader(new BrowserHostChannel(), null)
   })
+
+  test('rejects when requireTokens is enabled and stdin is missing, malformed, missing the second token, or times out', async () => {
+    const channel = new BrowserHostChannel()
+    await expect(
+      startLaunchTokenReader(channel, null, undefined, { requireTokens: true }),
+    ).rejects.toThrow('Required desktop launch tokens')
+
+    await expect(
+      startLaunchTokenReader(channel, streamOf(''), undefined, { requireTokens: true }),
+    ).rejects.toThrow('Required desktop launch tokens')
+
+    await expect(
+      startLaunchTokenReader(channel, streamOf('not-a-valid-line\n'), undefined, { requireTokens: true }),
+    ).rejects.toThrow('Required desktop launch tokens')
+
+    await expect(
+      startLaunchTokenReader(channel, streamOf(`${browserHostToken}\n`), undefined, { requireTokens: true }),
+    ).rejects.toThrow('Required desktop launch tokens')
+
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start() {},
+    })
+    await expect(
+      startLaunchTokenReader(channel, stalledStream, undefined, { timeoutMs: 25, requireTokens: true }),
+    ).rejects.toThrow('Required desktop launch tokens')
+  })
 })

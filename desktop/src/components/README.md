@@ -74,6 +74,7 @@ that only renames props or passes them through does not belong here.
 | `DirectoryPicker`, `RepositoryLaunchControls` | DreamCoder project/branch workflows using shared popovers, Command and controls |
 | `PierreDiffSurface` | DreamCoder adapter around [`@pierre/diffs`](https://diffs.com), with token overrides in [`pierre.css`](shared/pierre.css). Pierre's own file header is always off; the caller shows the file name |
 | `DreamCoderIcon` | DreamCoder brand artwork; not a general-purpose icon set |
+| `AuthImage` | Authenticated `<img>` wrapper backed by `useAuthenticatedObjectUrl` and `fetchApiBlob`, with `IntersectionObserver` lazy loading and layout-preserving placeholder |
 | `UpdateChecker` | Nonblocking persistent Sonner notification with Card, Button and Progress; updater state remains in the existing store |
 
 The `Button`, `Spinner`, `Switch`, `Input` and labeled `Textarea` adapters were

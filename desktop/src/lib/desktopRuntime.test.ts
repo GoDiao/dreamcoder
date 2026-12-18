@@ -334,7 +334,88 @@ describe('desktopRuntime browser H5 bootstrap', () => {
     await expect(initializeDesktopServerUrl()).rejects.toMatchObject({
       name: 'H5ConnectionRequiredError',
       serverUrl: 'http://127.0.0.1:41234',
-      reason: 'verify-failed',
+      reason: 'h5-disabled',
     } satisfies Partial<H5ConnectionRequiredError>)
+  })
+
+  it('stores token on first same-origin loopback visit and reuses it on subsequent visit even when GET probe is open', async () => {
+    const sameOrigin = window.location.origin
+    window.history.pushState({}, '', '/?h5Token=same-origin-token')
+    globalThis.fetch = vi.fn().mockResolvedValue(healthOkResponse()) as unknown as typeof fetch
+    clientMocks.postVerify.mockResolvedValueOnce({ ok: true })
+
+    await expect(initializeDesktopServerUrl()).resolves.toBe(sameOrigin)
+    expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith('same-origin-token')
+    expect(window.localStorage.getItem(H5_SERVER_URL_STORAGE_KEY)).toBe(sameOrigin)
+    expect(window.localStorage.getItem(H5_TOKEN_STORAGE_KEY)).toBe('same-origin-token')
+
+    vi.clearAllMocks()
+    window.history.pushState({}, '', '/')
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(healthOkResponse())
+      .mockResolvedValueOnce(Response.json({ ok: true })) as unknown as typeof fetch
+    clientMocks.postVerify.mockResolvedValueOnce({ ok: true })
+
+    await expect(initializeDesktopServerUrl()).resolves.toBe(sameOrigin)
+    expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith('same-origin-token')
+    expect(clientMocks.postVerify).toHaveBeenCalledWith('/api/h5-access/verify')
+  })
+
+  it('clears an invalid stored token on subsequent same-origin visit and surfaces invalid-token', async () => {
+    const sameOrigin = window.location.origin
+    window.history.pushState({}, '', '/')
+    window.localStorage.setItem(H5_SERVER_URL_STORAGE_KEY, sameOrigin)
+    window.localStorage.setItem(H5_TOKEN_STORAGE_KEY, 'expired-same-origin-token')
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(healthOkResponse())
+      .mockResolvedValueOnce(Response.json({ ok: true })) as unknown as typeof fetch
+    clientMocks.postVerify.mockRejectedValueOnce(
+      Object.assign(new Error('Invalid or missing H5 access token'), { status: 401 }),
+    )
+
+    await expect(initializeDesktopServerUrl()).rejects.toMatchObject({
+      name: 'H5ConnectionRequiredError',
+      serverUrl: sameOrigin,
+      reason: 'invalid-token',
+    } satisfies Partial<H5ConnectionRequiredError>)
+
+    expect(window.localStorage.getItem(H5_TOKEN_STORAGE_KEY)).toBeNull()
+    expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith(null)
+  })
+
+  it('surfaces h5-disabled when subsequent same-origin verify returns 403', async () => {
+    const sameOrigin = window.location.origin
+    window.history.pushState({}, '', '/')
+    window.localStorage.setItem(H5_SERVER_URL_STORAGE_KEY, sameOrigin)
+    window.localStorage.setItem(H5_TOKEN_STORAGE_KEY, 'old-same-origin-token')
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(healthOkResponse())
+      .mockResolvedValueOnce(Response.json({ ok: true })) as unknown as typeof fetch
+    clientMocks.postVerify.mockRejectedValueOnce(
+      Object.assign(new Error('H5 access is disabled'), { status: 403 }),
+    )
+
+    await expect(initializeDesktopServerUrl()).rejects.toMatchObject({
+      name: 'H5ConnectionRequiredError',
+      serverUrl: sameOrigin,
+      reason: 'h5-disabled',
+    } satisfies Partial<H5ConnectionRequiredError>)
+
+    expect(window.localStorage.getItem(H5_TOKEN_STORAGE_KEY)).toBeNull()
+  })
+
+  it('does not reuse a stored loopback token for a different server URL', async () => {
+    window.history.pushState({}, '', '/?serverUrl=http%3A%2F%2F127.0.0.1%3A4567')
+    window.localStorage.setItem(H5_SERVER_URL_STORAGE_KEY, 'http://127.0.0.1:3456')
+    window.localStorage.setItem(H5_TOKEN_STORAGE_KEY, 'token-for-3456')
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(healthOkResponse())
+      .mockResolvedValueOnce(Response.json({ ok: true })) as unknown as typeof fetch
+
+    await expect(initializeDesktopServerUrl()).resolves.toBe('http://127.0.0.1:4567')
+
+    expect(clientMocks.setBaseUrl).toHaveBeenLastCalledWith('http://127.0.0.1:4567')
+    expect(clientMocks.setAuthToken).toHaveBeenLastCalledWith(null)
+    expect(clientMocks.postVerify).not.toHaveBeenCalled()
   })
 })

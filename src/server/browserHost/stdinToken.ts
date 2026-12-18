@@ -48,20 +48,34 @@ export async function readLaunchTokens(
   }
 }
 
-export function startLaunchTokenReader(
+export async function startLaunchTokenReader(
   channel: BrowserHostChannel,
   stream: ReadableStream<Uint8Array> | null,
   onDesktopToken?: (token: string) => void,
-  options?: { timeoutMs?: number },
-): Promise<void> {
-  if (!stream) return Promise.resolve()
-  return readLaunchTokens(stream, options?.timeoutMs).then(
-    ({ browserHostToken, desktopToken }) => {
-      if (browserHostToken) channel.setToken(browserHostToken)
-      if (desktopToken) onDesktopToken?.(desktopToken)
-    },
-    (error: unknown) => {
-      console.error('[browser-host] could not read the channel token from stdin', error instanceof Error ? error.message : error)
-    },
-  )
+  options?: { timeoutMs?: number; requireTokens?: boolean },
+): Promise<LaunchTokens> {
+  if (!stream) {
+    if (options?.requireTokens) {
+      throw new Error('Required desktop launch tokens were not provided on stdin.')
+    }
+    return { browserHostToken: null, desktopToken: null }
+  }
+  try {
+    const tokens = await readLaunchTokens(stream, options?.timeoutMs)
+    if (tokens.browserHostToken && tokens.desktopToken) {
+      channel.setToken(tokens.browserHostToken)
+      onDesktopToken?.(tokens.desktopToken)
+      return tokens
+    }
+    if (options?.requireTokens) {
+      throw new Error('Required desktop launch tokens on stdin were missing, malformed, or timed out.')
+    }
+    return tokens
+  } catch (error: unknown) {
+    if (options?.requireTokens) {
+      throw error
+    }
+    console.error('[browser-host] could not read the channel token from stdin', error instanceof Error ? error.message : error)
+    return { browserHostToken: null, desktopToken: null }
+  }
 }

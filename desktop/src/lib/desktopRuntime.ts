@@ -1,6 +1,5 @@
 import { getServerToken, getServerUrl } from './shell'
 import { ELECTRON_BRIDGE_KEY } from './shell/electronBridge'
-import { resolveActiveLocale, translate } from '../i18n/translate'
 import {
   api,
   getDefaultBaseUrl,
@@ -12,10 +11,11 @@ import {
 export const H5_SERVER_URL_STORAGE_KEY = 'dreamcoder-h5-server-url'
 export const H5_TOKEN_STORAGE_KEY = 'dreamcoder-h5-token'
 
-type H5ConnectionFailureReason =
+export type H5ConnectionFailureReason =
   | 'missing-token'
   | 'invalid-token'
   | 'verify-failed'
+  | 'h5-disabled'
   | 'unreachable'
 
 export type StoredH5Connection = {
@@ -145,7 +145,7 @@ async function initializeBrowserServerUrl(fallbackUrl: string) {
     fallbackUrl
   const browserH5Runtime = requiresH5AuthForServerUrl(requestedUrl)
   const matchingStoredToken =
-    stored.token && (!stored.serverUrl || stored.serverUrl === requestedUrl)
+    stored.token && stored.serverUrl === requestedUrl
       ? stored.token
       : null
   const token = queryToken ?? (browserH5Runtime ? stored.token : matchingStoredToken)
@@ -170,24 +170,28 @@ async function initializeBrowserServerUrl(fallbackUrl: string) {
   if (!useH5Auth) {
     const authStatus = await probeBrowserApiAccess(requestedUrl)
     if (authStatus === 'open') {
-      return requestedUrl
-    }
-    if (authStatus === 'forbidden') {
+      if (!matchingStoredToken) {
+        return requestedUrl
+      }
+      setAuthToken(matchingStoredToken)
+      rememberStoredH5ServerUrl(requestedUrl)
+    } else if (authStatus === 'forbidden') {
       throw new H5ConnectionRequiredError(
-        translate(resolveActiveLocale(), 'settings.general.h5AccessDisabledError'),
+        'H5 access is disabled. Enable H5 access from the local desktop app first.',
         requestedUrl,
-        'verify-failed',
+        'h5-disabled',
       )
+    } else {
+      if (!token) {
+        throw new H5ConnectionRequiredError(
+          'Enter your H5 token to continue.',
+          requestedUrl,
+          'missing-token',
+        )
+      }
+      setAuthToken(token)
+      rememberStoredH5ServerUrl(requestedUrl)
     }
-    if (!token) {
-      throw new H5ConnectionRequiredError(
-        'Enter your H5 token to continue.',
-        requestedUrl,
-        'missing-token',
-      )
-    }
-    setAuthToken(token)
-    rememberStoredH5ServerUrl(requestedUrl)
   }
 
   if (!token) {
@@ -342,6 +346,13 @@ function normalizeBrowserH5Error(error: unknown, serverUrl: string) {
   const status = typeof error === 'object' && error !== null && 'status' in error
     ? (error as { status?: unknown }).status
     : undefined
+  if (status === 403) {
+    return new H5ConnectionRequiredError(
+      'H5 access is disabled. Enable H5 access from the local desktop app first.',
+      serverUrl,
+      'h5-disabled',
+    )
+  }
   const unauthorized = status === 401 || message.includes('401') || message.toLowerCase().includes('unauthorized')
   return new H5ConnectionRequiredError(
     unauthorized ? 'The saved H5 token is no longer valid.' : 'Unable to verify the H5 access token.',

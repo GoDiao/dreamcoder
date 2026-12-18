@@ -42,6 +42,37 @@ export function getApiUrl(pathOrUrl: string) {
   }
 }
 
+export function resolveProtectedApiUrl(url: string | undefined): string | null {
+  if (!url || url.startsWith('data:') || url.startsWith('blob:')) {
+    return null
+  }
+  if (url.startsWith('/api/')) {
+    return getApiUrl(url)
+  }
+  try {
+    const parsed = new URL(url)
+    const base = new URL(baseUrl)
+    if (parsed.origin === base.origin && parsed.pathname.startsWith('/api/')) {
+      return url
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+export async function fetchApiBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(url, {
+    headers: getAuthHeaders(),
+    signal,
+  })
+  if (!res.ok) {
+    const errorBody = await res.text().catch(() => '')
+    throw new ApiError(res.status, errorBody)
+  }
+  return res.blob()
+}
+
 export function getAuthHeaders(): Record<string, string> {
   return authToken ? { Authorization: `Bearer ${authToken}` } : {}
 }

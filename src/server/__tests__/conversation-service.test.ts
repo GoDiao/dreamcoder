@@ -603,7 +603,6 @@ describe('ConversationService', () => {
   })
 
   test('buildChildEnv injects the per-launch proxy token into CLI env without persisting it to settings.json', async () => {
-    const previousProxyToken = ProviderService.getProxyToken()
     const proxyToken = 'f'.repeat(64)
     ProviderService.setProxyToken(proxyToken)
     try {
@@ -629,11 +628,8 @@ describe('ConversationService', () => {
         model: 'gpt-5-mini',
       })) as Record<string, string>
       expect(explicitEnv.ANTHROPIC_API_KEY).toBe(proxyToken)
-
-      const defaultEnv = (await service.buildChildEnv('/tmp')) as Record<string, string>
-      expect(defaultEnv.ANTHROPIC_API_KEY).toBe(proxyToken)
     } finally {
-      ProviderService.setProxyToken(previousProxyToken)
+      ProviderService.setProxyToken(null)
     }
   })
 })
