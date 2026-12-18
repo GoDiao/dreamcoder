@@ -277,7 +277,7 @@
 
 ### T-INJ-17 恢复会话时插入「Continue from where you left off.」和假的 assistant「No response requested.」，但不会自动续跑
 
-- 状态：已修复（#270）：恢复时不再插入续跑消息和假回复；只有设置了自动续跑时才补发。
+- 状态：已修复（#270、#317）：恢复时不再插入续跑消息和假回复；只有设置了自动续跑时才补发。旧 transcript 里遗留的这两条合成消息在恢复时丢弃，模型不会再看到自己「说过」No response requested.
 - 类型：问题
 - 严重程度：低
 - 体量：33 + 23 字符，每次 CLI 重启一组（与 T-INJ-02 叠加）
@@ -285,10 +285,11 @@
   1. 恢复时，若最后一条是工具结果或附件，追加 meta 用户消息「Continue from where you left off.」。
   2. 若最后一条是用户消息（包括中断标记「[Request interrupted by user for tool use]」），在其后插入 assistant「No response requested.」（`src/utils/conversationRecovery.ts:206-245`，`262-330`）。
   3. 自动续跑只在设了 `CLAUDE_CODE_RESUME_INTERRUPTED_TURN` 时发生（`src/cli/print.ts:1218-1240`），服务器不设。所以这两条留在历史里，紧接着是用户的新消息。
+  4. 这两条会随 transcript 写回：旧版本保存的会话里就带着它们，恢复时被 #317 丢弃，所以多次重启后前缀不会继续累积。
 - 场景：结合 T-INJ-02：用户点停止，3 秒后 CLI 被结束；用户再发「改用方案 B」。模型看到的是：中断标记 → 自己「说过」No response requested. → 新消息。如果是工具结果中途被杀，则是「Continue from where you left off.」→ No response requested. → 「改用方案 B」，前一句指令和用户新指令方向相反（推断：模型可能先继续旧方案）。
 - 参考：ZCode 的中断标记持久化并在冷恢复时按原样还原（`zcode:apps/zcode-cli/packages/core/src/runtime/methods/interrupt-marker.ts:44-60`），未见插入续跑指令（未逐行核对 ZCode 恢复流程）。Codex 用 `<turn_aborted>` 说明上一轮被中断（`codex:core/src/context/turn_aborted.rs:11-13`）。
 - 改法方向：服务器不自动续跑时不插入「Continue from where you left off.」；需要 API 合法性时，用中断标记代替假的 assistant 回复，或在下一条用户消息到来时移除这两条。
-- 确定程度：代码确认（合成消息是否被写回 transcript 未核实，见第 5 节）
+- 确定程度：代码确认（合成消息写回 transcript 见「现状」第 4 点）
 
 ### T-INJ-18 中断时的工具结果说「用户现在不想做这个操作」，没说明工具可能已经部分执行
 
@@ -319,9 +320,10 @@
 
 ### T-INJ-20 缺失：长时间只调工具不说话时没有「向用户汇报进展」的提醒
 
+- 状态：已修复（#319）：连续 5 次响应没有可见文字时发一次 ZCode 那句提醒（139 字符）。按 `message.message.id` 把流式内容块归并为一次模型响应（与 T-INJ-04 同一计数方式），同一段静默只发一次；用户新发言、带文字的回复、`AskUserQuestion` 和 `ExitPlanMode` 都会结束这段静默。只对主会话生效，子 agent 不发。压缩摘要算作一次用户发言，压缩后重新计数，同一段静默可能再发一次（压缩后模型已看不到上一次）。
 - 类型：缺失
 - 严重程度：低
-- 体量：ZCode 正文 139 字符，连续 5 次响应没有可见文字时发，每段静默最多 3 次
+- 体量：正文是 ZCode 的 139 字符；ZCode 每段静默最多发 3 次，本 PR 连续 5 次响应没有可见文字后每段静默发一次
 - 现状：DreamCoder 附件全集中没有对应项。system 里有关于输出简洁的条文（T-SYS 范围），没有中途汇报的机制。
 - 场景：第三方模型连续 15 次请求只调工具，桌面端用户只看到工具卡片，不知道它在做什么（推断）。
 - 参考：ZCode「The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.」（`zcode:apps/zcode-cli/packages/core/src/runtime/helpers/runtime-reminders.ts:105-161`；注入 `zcode:apps/zcode-cli/packages/core/src/runtime/methods/turn-loop.ts:363-374`）。Codex 无对应。
@@ -438,7 +440,6 @@
 
 ## 5. 没有核实的地方
 
-- 恢复时插入的「Continue from where you left off.」和「No response requested.」是否会在下一轮被写回 transcript（决定多次重启后前缀是否还会变化）：未核实。
 - 停止后 3 秒结束 CLI 进程：按代码路径确认，没有运行桌面端验证；也没有查是否有测试刻意覆盖这一行为。
 - 桌面端怎样展示 ExitPlanMode 的审批、拒绝计划时模型收到什么：只确认了走通用权限拒绝（T-INJ-03），未在桌面端操作验证。
 - DreamCoder 默认安装下技能清单的实际长度：未测（T-CTX 范围）。
@@ -482,6 +483,7 @@
 | `todo_reminder` | TodoWrite 模式 | 否（服务器启用 Task V2） | 481 | 不触发 |
 | `task_reminder` | Task V2，10/10 计数 | 是 | 517 + 列表 | T-INJ-04、14 |
 | `date_change` | 跨天 | 少见 | 165 | T-INJ-14 |
+| `silent_turn_reminder` | 主会话轮中连续 5 次响应没有可见文字，每段静默一次 | 是（长时间只调工具时） | 176 | T-INJ-20 |
 | `plan_mode` / `plan_mode_reentry` / `plan_mode_exit` | 桌面选 plan 模式 | 是（用户选择时） | 4,719 / 312 / 955 / 990 / 137 | T-INJ-09 |
 | `plan_file_reference` | 压缩后存在计划文件 | 偶发 | 189 + 计划 | 无问题 |
 | `invoked_skills` | 压缩后有已调用技能 | 偶发 | 146 + 技能全文（≤25K token） | 无问题（重启后丢失见 T-INJ-02） |
