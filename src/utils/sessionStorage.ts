@@ -563,6 +563,7 @@ class Project {
   // --resume knows the session exited (vs. crashed while inside).
   currentSessionWorktree: PersistedWorktreeSession | null | undefined
   currentSessionStartContext: SessionStartContext | undefined
+  pendingSessionStartContext: SessionStartContext | undefined
   currentSessionPrNumber: number | undefined
   currentSessionPrUrl: string | undefined
   currentSessionPrRepository: string | undefined
@@ -782,6 +783,14 @@ class Project {
       }
     }
 
+    if (this.pendingSessionStartContext !== undefined) {
+      appendEntryToFile(this.sessionFile, {
+        type: 'session-start-context',
+        context: this.pendingSessionStartContext,
+        sessionId,
+      })
+      this.pendingSessionStartContext = undefined
+    }
     // lastPrompt is re-appended so readLiteMetadata can show what the
     // user was most recently doing. Written first so customTitle/tag/etc
     // land closer to EOF (they're the more critical fields for tail reads).
@@ -848,13 +857,6 @@ class Project {
       appendEntryToFile(this.sessionFile, {
         type: 'worktree-state',
         worktreeSession: this.currentSessionWorktree,
-        sessionId,
-      })
-    }
-    if (this.currentSessionStartContext !== undefined) {
-      appendEntryToFile(this.sessionFile, {
-        type: 'session-start-context',
-        context: this.currentSessionStartContext,
         sessionId,
       })
     }
@@ -2640,11 +2642,6 @@ export function getCurrentSessionAgentColor(): string | undefined {
   return getProject().currentSessionAgentColor
 }
 
-/**
- * Restore session metadata into in-memory cache on resume.
- * Populates the cache so metadata is available for display (e.g. the
- * agent banner) and re-appended on session exit via reAppendSessionMetadata.
- */
 function lastDateChangeFromHistory(
   messages: ReadonlyArray<{ type?: string; attachment?: { type?: string; newDate?: string } }> | undefined,
 ): string | null {
@@ -2657,6 +2654,11 @@ function lastDateChangeFromHistory(
   return null
 }
 
+/**
+ * Restore session metadata into in-memory cache on resume.
+ * Populates the cache so metadata is available for display (e.g. the
+ * agent banner) and re-appended on session exit via reAppendSessionMetadata.
+ */
 export function restoreSessionMetadata(meta: {
   messages?: ReadonlyArray<{ type?: string; attachment?: { type?: string; newDate?: string } }>
   customTitle?: string
@@ -2684,6 +2686,7 @@ export function restoreSessionMetadata(meta: {
     project.currentSessionWorktree = meta.worktreeSession
   if (meta.sessionStartContext) {
     project.currentSessionStartContext = meta.sessionStartContext
+    project.pendingSessionStartContext = undefined
     setSessionStartContext(meta.sessionStartContext)
     setLastEmittedDate(
       lastDateChangeFromHistory(meta.messages) ?? meta.sessionStartContext.isoDate,
@@ -2712,10 +2715,18 @@ export function clearSessionMetadata(): void {
   project.pendingPermissionMode = undefined
   project.currentSessionWorktree = undefined
   project.currentSessionStartContext = undefined
+  project.pendingSessionStartContext = undefined
   setSessionStartContext(null)
   project.currentSessionPrNumber = undefined
   project.currentSessionPrUrl = undefined
   project.currentSessionPrRepository = undefined
+}
+
+export function clearSessionStartContext(): void {
+  const project = getProject()
+  project.currentSessionStartContext = undefined
+  project.pendingSessionStartContext = undefined
+  setSessionStartContext(null)
 }
 
 /**
@@ -2860,11 +2871,14 @@ export function saveSessionStartContext(context: SessionStartContext): void {
   }
   project.currentSessionStartContext = context
   if (project.sessionFile) {
+    project.pendingSessionStartContext = undefined
     appendEntryToFile(project.sessionFile, {
       type: 'session-start-context',
       context,
       sessionId: getSessionId(),
     })
+  } else {
+    project.pendingSessionStartContext = context
   }
 }
 
@@ -3060,7 +3074,7 @@ const METADATA_TYPE_MARKERS = [
   '"type":"pr-link"',
 ]
 const METADATA_MARKER_BUFS = METADATA_TYPE_MARKERS.map(m => Buffer.from(m))
-// Longest marker is 29 bytes; +1 for leading `{` = 30.
+// Longest marker is 30 bytes; +1 for leading `{` = 31.
 const METADATA_PREFIX_BOUND = 32
 
 // null = carry spans whole chunk. Skips concat when carry provably isn't
@@ -3576,6 +3590,9 @@ export async function loadTranscriptFile(
         continue
       }
       if (isTranscriptMessage(entry)) {
+        if (isCompactBoundaryMessage(entry)) {
+          sessionStartContexts.delete(entry.sessionId as UUID)
+        }
         if (entry.parentUuid && progressBridge.has(entry.parentUuid)) {
           entry.parentUuid = progressBridge.get(entry.parentUuid) ?? null
         }

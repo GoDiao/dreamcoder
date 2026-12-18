@@ -162,6 +162,10 @@ function isClaudeMdDisabled(): boolean {
   )
 }
 
+export function getUserContextDate(): string {
+  return getSessionStartContext()?.isoDate ?? getLocalISODate()
+}
+
 export async function getSubagentUserContext(): Promise<{
   [k: string]: string
 }> {
@@ -208,7 +212,7 @@ export const getUserContext = memoize(
     })
 
     const emittedClaudeMd = recorded ? recorded.claudeMd : claudeMd
-    const emittedDate = recorded ? recorded.isoDate : getLocalISODate()
+    const emittedDate = getUserContextDate()
 
     return {
       ...(emittedClaudeMd && { claudeMd: emittedClaudeMd }),

@@ -21,6 +21,7 @@ import type { NonNullableUsage } from 'src/services/api/logging.js'
 import { EMPTY_USAGE } from 'src/services/api/logging.js'
 import stripAnsi from 'strip-ansi'
 import type { Command } from './commands.js'
+import { getUserContextDate } from './context.js'
 import type {
   SessionReport,
   UserMessageOrigin,
@@ -299,7 +300,7 @@ export class QueryEngine {
       saveSessionStartContext({
         gitStatus: systemContext.gitStatus ?? null,
         claudeMd: baseUserContext.claudeMd ?? null,
-        isoDate: baseUserContext.currentDate.replace(/^Today's date is /, '').replace(/\.$/, ''),
+        isoDate: getUserContextDate(),
       })
     }
 

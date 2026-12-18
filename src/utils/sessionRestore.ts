@@ -293,6 +293,11 @@ type ResumeLoadResult = {
   prRepository?: string
 }
 
+export function clearContextCachesAfterRestore(): void {
+  getUserContext.cache.clear?.()
+  getSystemContext.cache.clear?.()
+}
+
 /**
  * Restore the worktree working directory on resume. The transcript records
  * the last worktree enter/exit; if the session crashed while inside a
@@ -308,11 +313,6 @@ type ResumeLoadResult = {
  * re-assert the fresh worktree here before adoptResumedSessionFile writes
  * it back to disk.
  */
-export function clearContextCachesAfterRestore(): void {
-  getUserContext.cache.clear?.()
-  getSystemContext.cache.clear?.()
-}
-
 export function restoreWorktreeForResume(
   worktreeSession: PersistedWorktreeSession | null | undefined,
 ): void {
