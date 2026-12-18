@@ -180,6 +180,7 @@ describe('Settings > General tab', () => {
       autoCompactPercent: 90,
       skipWebFetchPreflight: true,
       agentTeamsEnabled: false,
+      attributionEnabled: true,
       desktopNotificationsEnabled: true,
       responseLanguage: '',
       webSearch: { mode: 'auto', tavilyApiKey: '', braveApiKey: '' },
@@ -215,6 +216,7 @@ describe('Settings > General tab', () => {
       }),
       setEffort: vi.fn(),
       setAgentTeamsEnabled: vi.fn(),
+      setAttributionEnabled: vi.fn(),
       setWebSearch: vi.fn().mockImplementation(async (webSearch) => {
         useSettingsStore.setState({ webSearch })
       }),
@@ -403,6 +405,26 @@ describe('Settings > General tab', () => {
     expect(toggle).not.toBeChecked()
     fireEvent.click(toggle)
     expect(useSettingsStore.getState().setAgentTeamsEnabled).toHaveBeenCalledWith(true)
+  })
+
+  it('offers commit and PR attribution as a switch that is on by default', () => {
+    render(<Settings />)
+    fireEvent.click(screen.getByText('General'))
+
+    const toggle = screen.getByRole('switch', { name: 'Add DreamCoder attribution' })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    expect(useSettingsStore.getState().setAttributionEnabled).toHaveBeenCalledWith(false)
+  })
+
+  it('shows an error toast when saving the attribution switch fails', async () => {
+    useSettingsStore.setState({ setAttributionEnabled: vi.fn().mockRejectedValue(new Error('offline')) })
+    render(<Settings />)
+    fireEvent.click(screen.getByText('General'))
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Add DreamCoder attribution' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not save the attribution setting. Try again.'))
   })
 
   it('keeps advanced sections collapsed until expanded', () => {

@@ -1274,3 +1274,124 @@ describe('settingsStore browser search engine', () => {
     expect(useSettingsStore.getState().browserSearchEngine).toBe('baidu')
   })
 })
+
+describe('settingsStore attribution switch', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    window.localStorage.clear()
+  })
+
+  function mockApis(getUser: ReturnType<typeof vi.fn>, updateUser: ReturnType<typeof vi.fn>) {
+    vi.doMock('../api/settings', () => ({
+      settingsApi: {
+        getUser,
+        updateUser,
+        getPermissionMode: vi.fn().mockResolvedValue({ mode: 'default' }),
+        setPermissionMode: vi.fn(),
+        getCliLauncherStatus: vi.fn(),
+      },
+    }))
+    vi.doMock('../api/models', () => ({
+      modelsApi: {
+        list: vi.fn().mockResolvedValue({ models: [] }),
+        getCurrent: vi.fn().mockResolvedValue({ model: null }),
+        setCurrent: vi.fn(),
+        getEffort: vi.fn().mockResolvedValue({ level: 'medium' }),
+        setEffort: vi.fn(),
+      },
+    }))
+    vi.doMock('../api/h5Access', () => ({
+      h5AccessApi: {
+        get: vi.fn().mockResolvedValue({
+          settings: { enabled: false, tokenPreview: null, allowedOrigins: [], publicBaseUrl: null },
+        }),
+        enable: vi.fn(),
+        disable: vi.fn(),
+        regenerate: vi.fn(),
+        update: vi.fn(),
+      },
+    }))
+  }
+
+  it('is on when the settings file has no attribution entry', async () => {
+    mockApis(vi.fn().mockResolvedValue({}), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+  })
+
+  it('is off when the settings file hides the commit and PR attribution', async () => {
+    mockApis(vi.fn().mockResolvedValue({ attribution: { commit: '', pr: '' } }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(false)
+  })
+
+  it('is off when the settings file sets includeCoAuthoredBy to false and leaves attribution unset', async () => {
+    mockApis(vi.fn().mockResolvedValue({ includeCoAuthoredBy: false }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(false)
+  })
+
+  it('is on when includeCoAuthoredBy is false but attribution has a value', async () => {
+    mockApis(vi.fn().mockResolvedValue({ includeCoAuthoredBy: false, attribution: {} }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+  })
+
+  it('is on when only one of the attribution texts is turned off', async () => {
+    mockApis(vi.fn().mockResolvedValue({ attribution: { commit: '' } }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+  })
+
+  it('turns attribution off and back on through the settings file', async () => {
+    const updateUser = vi.fn().mockResolvedValue({})
+    mockApis(vi.fn().mockResolvedValue({}), updateUser)
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().setAttributionEnabled(false)
+    expect(updateUser).toHaveBeenNthCalledWith(1, { attribution: { commit: '', pr: '' } })
+    expect(useSettingsStore.getState().attributionEnabled).toBe(false)
+
+    await useSettingsStore.getState().setAttributionEnabled(true)
+    expect(updateUser).toHaveBeenNthCalledWith(2, { attribution: {} })
+    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+  })
+
+  it('restores the previous value and logs when saving fails', async () => {
+    mockApis(vi.fn().mockResolvedValue({}), vi.fn().mockRejectedValue(new Error('offline')))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      const { useSettingsStore } = await import('./settingsStore')
+
+      await expect(useSettingsStore.getState().setAttributionEnabled(false)).rejects.toThrow('offline')
+
+      expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+      expect(consoleError).toHaveBeenCalledWith('[settings] Failed to save attribution setting', expect.any(Error))
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+})

@@ -100,14 +100,6 @@ export function getRepoClassCached(): 'internal' | 'external' | 'none' | null {
 }
 
 /**
- * Synchronously return the cached result of isInternalModelRepo().
- * Returns false if the check hasn't run yet (safe default: don't leak).
- */
-export function isInternalModelRepoCached(): boolean {
-  return repoClassCache === 'internal'
-}
-
-/**
  * Check if the current repo is in the allowlist for internal model names.
  * Memoized - only checks once per process.
  */
