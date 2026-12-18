@@ -1017,6 +1017,7 @@ export const zh: Record<TranslationKey, string> = {
   'settings.general.attributionTitle': '提交与 PR 署名',
   'settings.general.attributionDescription': '在提交信息和 PR 描述末尾加上「🤖 Generated with DreamCoder」，仅对新会话生效。关闭后提交和 PR 不带署名。',
   'settings.general.attributionEnabled': '添加 DreamCoder 署名',
+  'settings.general.attributionSaveFailed': '保存署名设置失败，请重试。',
   'settings.general.notificationsTitle': '系统通知',
   'settings.general.notificationsDescription': '使用操作系统原生通知提醒授权确认、Agent 回复完成和定时任务结果。',
   'settings.general.notificationsEnabled': '启用系统通知',

@@ -106,6 +106,7 @@ export type UserSettings = {
     commit?: string
     pr?: string
   }
+  includeCoAuthoredBy?: boolean
   webSearch?: WebSearchSettings
   updateProxy?: Partial<UpdateProxySettings>
   network?: {

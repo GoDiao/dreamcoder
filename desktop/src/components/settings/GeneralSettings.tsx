@@ -469,7 +469,11 @@ export function GeneralSettings() {
             <Switch
               aria-label={t('settings.general.attributionEnabled')}
               checked={attributionEnabled}
-              onCheckedChange={(checked) => void setAttributionEnabled(checked)}
+              onCheckedChange={(checked) => {
+                void Promise.resolve(setAttributionEnabled(checked)).catch(() => {
+                  addToast({ type: 'error', message: t('settings.general.attributionSaveFailed') })
+                })
+              }}
             />
           }
         />

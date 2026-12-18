@@ -63,15 +63,13 @@ export function getAttributionTexts(): AttributionTexts {
     return { commit: '', pr: '' }
   }
 
-  const defaultAttribution = ATTRIBUTION_TEXT
-
   const settings = getInitialSettings()
 
   // New attribution setting takes precedence over deprecated includeCoAuthoredBy
   if (settings.attribution) {
     return {
-      commit: settings.attribution.commit ?? defaultAttribution,
-      pr: settings.attribution.pr ?? defaultAttribution,
+      commit: settings.attribution.commit ?? ATTRIBUTION_TEXT,
+      pr: settings.attribution.pr ?? ATTRIBUTION_TEXT,
     }
   }
 
@@ -80,7 +78,7 @@ export function getAttributionTexts(): AttributionTexts {
     return { commit: '', pr: '' }
   }
 
-  return { commit: defaultAttribution, pr: defaultAttribution }
+  return { commit: ATTRIBUTION_TEXT, pr: ATTRIBUTION_TEXT }
 }
 
 /**
@@ -297,13 +295,11 @@ export async function getEnhancedPRAttribution(
     return ''
   }
 
-  const defaultAttribution = ATTRIBUTION_TEXT
-
   const settings = getInitialSettings()
 
   // If user has custom PR attribution, use that
   if (settings.attribution) {
-    return settings.attribution.pr ?? defaultAttribution
+    return settings.attribution.pr ?? ATTRIBUTION_TEXT
   }
 
   // Backward compatibility: deprecated includeCoAuthoredBy setting
@@ -347,7 +343,7 @@ export async function getEnhancedPRAttribution(
   // If no attribution data, return default
   if (claudePercent === 0 && promptCount === 0 && memoryAccessCount === 0) {
     logForDebugging('PR Attribution: returning default (no data)')
-    return defaultAttribution
+    return ATTRIBUTION_TEXT
   }
 
   const memSuffix =

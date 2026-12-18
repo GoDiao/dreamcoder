@@ -1334,6 +1334,36 @@ describe('settingsStore attribution switch', () => {
     expect(useSettingsStore.getState().attributionEnabled).toBe(false)
   })
 
+  it('is off when the settings file sets includeCoAuthoredBy to false and leaves attribution unset', async () => {
+    mockApis(vi.fn().mockResolvedValue({ includeCoAuthoredBy: false }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(false)
+  })
+
+  it('is on when includeCoAuthoredBy is false but attribution has a value', async () => {
+    mockApis(vi.fn().mockResolvedValue({ includeCoAuthoredBy: false, attribution: {} }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+  })
+
+  it('is on when only one of the attribution texts is turned off', async () => {
+    mockApis(vi.fn().mockResolvedValue({ attribution: { commit: '' } }), vi.fn())
+
+    const { useSettingsStore } = await import('./settingsStore')
+
+    await useSettingsStore.getState().fetchAll()
+
+    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+  })
+
   it('turns attribution off and back on through the settings file', async () => {
     const updateUser = vi.fn().mockResolvedValue({})
     mockApis(vi.fn().mockResolvedValue({}), updateUser)
@@ -1349,13 +1379,19 @@ describe('settingsStore attribution switch', () => {
     expect(useSettingsStore.getState().attributionEnabled).toBe(true)
   })
 
-  it('restores the previous value when saving fails', async () => {
+  it('restores the previous value and logs when saving fails', async () => {
     mockApis(vi.fn().mockResolvedValue({}), vi.fn().mockRejectedValue(new Error('offline')))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const { useSettingsStore } = await import('./settingsStore')
+    try {
+      const { useSettingsStore } = await import('./settingsStore')
 
-    await useSettingsStore.getState().setAttributionEnabled(false)
+      await expect(useSettingsStore.getState().setAttributionEnabled(false)).rejects.toThrow('offline')
 
-    expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+      expect(useSettingsStore.getState().attributionEnabled).toBe(true)
+      expect(consoleError).toHaveBeenCalledWith('[settings] Failed to save attribution setting', expect.any(Error))
+    } finally {
+      consoleError.mockRestore()
+    }
   })
 })

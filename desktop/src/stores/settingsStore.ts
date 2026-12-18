@@ -239,7 +239,9 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         desktopNotificationsEnabled: userSettings.desktopNotificationsEnabled === true,
         browserSearchEngine: isBrowserSearchEngineId(userSettings.browserSearchEngine) ? userSettings.browserSearchEngine : DEFAULT_BROWSER_SEARCH_ENGINE,
         agentTeamsEnabled: userSettings.agentTeamsEnabled === true,
-        attributionEnabled: userSettings.attribution?.commit !== '' && userSettings.attribution?.pr !== '',
+        attributionEnabled: userSettings.attribution
+          ? userSettings.attribution.commit !== '' || userSettings.attribution.pr !== ''
+          : userSettings.includeCoAuthoredBy !== false,
         desktopTerminal: normalizeDesktopTerminalSettings(userSettings.desktopTerminal),
         webSearch: normalizeWebSearchSettings(userSettings.webSearch),
         updateProxy: normalizeUpdateProxySettings(userSettings.updateProxy),
@@ -356,8 +358,10 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     set({ attributionEnabled: enabled })
     try {
       await settingsApi.updateUser({ attribution: enabled ? {} : { commit: '', pr: '' } })
-    } catch {
+    } catch (error) {
       set({ attributionEnabled: prev })
+      console.error('[settings] Failed to save attribution setting', error)
+      throw error
     }
   },
 

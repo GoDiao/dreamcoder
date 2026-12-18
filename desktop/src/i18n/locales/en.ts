@@ -1015,6 +1015,7 @@ export const en = {
   'settings.general.attributionTitle': 'Commit and PR Attribution',
   'settings.general.attributionDescription': 'Add "🤖 Generated with DreamCoder" to commit messages and pull request descriptions. Applies to new sessions. Turn off to leave commits and pull requests unattributed.',
   'settings.general.attributionEnabled': 'Add DreamCoder attribution',
+  'settings.general.attributionSaveFailed': 'Could not save the attribution setting. Try again.',
   'settings.general.notificationsTitle': 'System Notifications',
   'settings.general.notificationsDescription': 'Use native OS notifications for permission prompts, agent replies, and scheduled task results.',
   'settings.general.notificationsEnabled': 'Enable system notifications',

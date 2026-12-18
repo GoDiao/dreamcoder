@@ -417,6 +417,16 @@ describe('Settings > General tab', () => {
     expect(useSettingsStore.getState().setAttributionEnabled).toHaveBeenCalledWith(false)
   })
 
+  it('shows an error toast when saving the attribution switch fails', async () => {
+    useSettingsStore.setState({ setAttributionEnabled: vi.fn().mockRejectedValue(new Error('offline')) })
+    render(<Settings />)
+    fireEvent.click(screen.getByText('General'))
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Add DreamCoder attribution' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not save the attribution setting. Try again.'))
+  })
+
   it('keeps advanced sections collapsed until expanded', () => {
     render(<Settings />)
 
