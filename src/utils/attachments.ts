@@ -23,6 +23,8 @@ import { getFsImplementation } from './fsOperations.js'
 import { readdir, stat } from 'fs/promises'
 import type { IDESelection } from '../hooks/useIdeSelection.js'
 import { TODO_WRITE_TOOL_NAME } from '../tools/TodoWriteTool/constants.js'
+import { ASK_USER_QUESTION_TOOL_NAME } from '../tools/AskUserQuestionTool/prompt.js'
+import { EXIT_PLAN_MODE_TOOL_NAME } from '../tools/ExitPlanModeTool/constants.js'
 import { TASK_CREATE_TOOL_NAME } from '../tools/TaskCreateTool/constants.js'
 import { TASK_UPDATE_TOOL_NAME } from '../tools/TaskUpdateTool/constants.js'
 import { BASH_TOOL_NAME } from '../tools/BashTool/toolName.js'
@@ -231,6 +233,13 @@ export const TODO_REMINDER_CONFIG = {
   TURNS_SINCE_WRITE: 10,
   TURNS_BETWEEN_REMINDERS: 10,
 } as const
+
+export const SILENT_TURN_REMINDER_CONFIG = {
+  TURNS_WITHOUT_TEXT: 5,
+} as const
+
+export const SILENT_TURN_REMINDER_TEXT =
+  "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan."
 
 export const PLAN_MODE_ATTACHMENT_CONFIG = {
   TURNS_BETWEEN_ATTACHMENTS: 5,
@@ -456,6 +465,10 @@ export type Attachment =
       type: 'task_reminder'
       content: Task[]
       itemCount: number
+    }
+  | {
+      type: 'silent_turn_reminder'
+      content: string
     }
   | {
       type: 'nested_memory'
@@ -901,6 +914,13 @@ export async function getAttachments(
         maybe('verify_plan_reminder', async () =>
           getVerifyPlanReminderAttachment(messages, toolUseContext),
         ),
+        ...(input === null
+          ? [
+              maybe('silent_turn_reminder', () =>
+                Promise.resolve(getSilentTurnReminderAttachments(messages)),
+              ),
+            ]
+          : []),
       ]
     : []
 
@@ -3121,6 +3141,78 @@ async function getTodoReminderAttachments(
   }
 
   return []
+}
+
+function countSilentTurns(messages: Message[]): {
+  silentTurns: number
+  reminderAlreadySent: boolean
+} {
+  const seenResponseIds = new Set<string>()
+  let silentTurns = 0
+
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]
+    if (!message) continue
+
+    if (isHumanTurn(message)) break
+
+    if (message.type === 'attachment') {
+      if (message.attachment.type === 'silent_turn_reminder') {
+        return { silentTurns, reminderAlreadySent: true }
+      }
+      continue
+    }
+
+    if (message.type !== 'assistant') continue
+
+    const content = message.message.content
+    if (!Array.isArray(content)) continue
+
+    const talkedToUser = content.some(
+      block =>
+        (block.type === 'text' && block.text.trim().length > 0) ||
+        (block.type === 'tool_use' &&
+          (block.name === ASK_USER_QUESTION_TOOL_NAME ||
+            block.name === EXIT_PLAN_MODE_TOOL_NAME)),
+    )
+    const responseId = message.message.id
+    if (talkedToUser) {
+      if (seenResponseIds.delete(responseId)) {
+        silentTurns--
+      }
+      break
+    }
+    if (!seenResponseIds.has(responseId)) {
+      seenResponseIds.add(responseId)
+      silentTurns++
+    }
+  }
+
+  return { silentTurns, reminderAlreadySent: false }
+}
+
+export function getSilentTurnReminderAttachments(
+  messages: Message[] | undefined,
+): Attachment[] {
+  if (!messages || messages.length === 0) {
+    return []
+  }
+
+  const { silentTurns, reminderAlreadySent } = countSilentTurns(messages)
+
+  if (
+    reminderAlreadySent ||
+    silentTurns < SILENT_TURN_REMINDER_CONFIG.TURNS_WITHOUT_TEXT
+  ) {
+    return []
+  }
+
+  return [
+    {
+      type: 'silent_turn_reminder',
+      content: SILENT_TURN_REMINDER_TEXT,
+    },
+  ]
 }
 
 export function getTaskReminderTurnCounts(messages: Message[]): {
