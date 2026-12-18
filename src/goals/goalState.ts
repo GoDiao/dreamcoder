@@ -17,7 +17,13 @@ import {
 import type { PromptHook } from '../utils/settings/types.js'
 import type { HookBlockingError } from '../types/hooks.js'
 import { PROMPT_HOOK_UNMET_PREFIX } from '../utils/hooks/execPromptHook.js'
-import { GOAL_HOOK_MARKER, isGoalPromptHookCommand } from './goalHookMarker.js'
+import {
+  GOAL_HOOK_MARKER,
+  GOAL_LIMIT_OUTPUT_PREFIX,
+  isGoalPromptHookCommand,
+  MAX_GOAL_CONTINUATIONS,
+} from './goalHookMarker.js'
+export { MAX_GOAL_CONTINUATIONS } from './goalHookMarker.js'
 
 export type ThreadGoal = {
   threadId: string
@@ -30,7 +36,6 @@ export type ParsedGoalCommand =
   | { type: 'clear' }
   | { type: 'set'; objective: string }
 
-export const MAX_GOAL_CONTINUATIONS = 10
 const GOAL_HOOK_TIMEOUT_SECONDS = 45
 const RESERVED_GOAL_ARGS = new Set(['status', 'pause', 'resume', 'complete'])
 const goalsByThread = new Map<string, ThreadGoal>()
@@ -136,9 +141,7 @@ export function goalContinuationText(
   if (done >= MAX_GOAL_CONTINUATIONS) return null
   const current = done + 1
   const objective = goalObjectiveFromHookCommand(blockingError.command) ?? ''
-  const missing = blockingError.blockingError.startsWith(PROMPT_HOOK_UNMET_PREFIX)
-    ? blockingError.blockingError.slice(PROMPT_HOOK_UNMET_PREFIX.length)
-    : blockingError.blockingError
+  const missing = evaluatorMissingText(blockingError)
   const next =
     current === MAX_GOAL_CONTINUATIONS
       ? 'This is the last automatic continuation for this message: finish what you can, then report what is done and what is still missing.'
@@ -149,6 +152,10 @@ export function goalContinuationText(
     `What the evaluator says is still missing: ${missing}`,
     next,
   ].join('\n')
+}
+
+export function goalLimitReachedText(blockingError: HookBlockingError): string {
+  return `${GOAL_LIMIT_OUTPUT_PREFIX}${evaluatorMissingText(blockingError)}`
 }
 
 export function isGoalLocalCommandOutputContent(content: string): boolean {
@@ -250,8 +257,15 @@ function looksLikeGoalStatusOutput(output: string): boolean {
     trimmed.startsWith('Goal cleared:') ||
     trimmed === 'Goal cleared.' ||
     trimmed === 'Goal marked complete.' ||
-    trimmed === 'No active goal.'
+    trimmed === 'No active goal.' ||
+    trimmed.startsWith(GOAL_LIMIT_OUTPUT_PREFIX)
   )
+}
+
+function evaluatorMissingText(blockingError: HookBlockingError): string {
+  return blockingError.blockingError.startsWith(PROMPT_HOOK_UNMET_PREFIX)
+    ? blockingError.blockingError.slice(PROMPT_HOOK_UNMET_PREFIX.length)
+    : blockingError.blockingError
 }
 
 function readXmlTag(text: string, tag: string): string | null {

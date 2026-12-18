@@ -10,6 +10,7 @@ import type { ToolUseContext } from '../Tool.js'
 import {
   ensureThreadGoalHookFromTranscript,
   goalContinuationText,
+  goalLimitReachedText,
 } from '../goals/goalState.js'
 import { isGoalPromptHookCommand } from '../goals/goalHookMarker.js'
 import type { HookBlockingError } from '../types/hooks.js'
@@ -250,6 +251,10 @@ export async function* handleStopHooks(
           yield userMessage
           hasOutput = true
           hookErrors.push(result.blockingError.blockingError)
+        } else if (isGoalPromptHookCommand(result.blockingError.command)) {
+          yield createCommandInputMessage(
+            `<local-command-stdout>${goalLimitReachedText(result.blockingError)}</local-command-stdout>`,
+          )
         }
       }
       // Check if hook wants to prevent continuation

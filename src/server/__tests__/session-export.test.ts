@@ -111,4 +111,14 @@ describe('session export', () => {
     const md = renderSessionMarkdown(interrupted, meta, { includeThinking: false, fullToolOutput: false })
     expect(md).toContain('let x\n```\n\n## User')
   })
+  test('keeps the evaluator reason when the goal hits the continuation limit', () => {
+    const limited: SessionTranscript = {
+      ...transcript,
+      items: [
+        { id: 'g1', type: 'goal_event', action: 'limit_reached', continuations: '10', message: '2 tests still failing', timestamp: 1 },
+      ],
+    }
+    const md = renderSessionMarkdown(limited, meta, { includeThinking: false, fullToolOutput: false })
+    expect(md).toContain('_Goal stopped at the continuation limit: 2 tests still failing_')
+  })
 })

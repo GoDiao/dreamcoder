@@ -96,7 +96,12 @@ export function renderSessionMarkdown(
         out.push('---', '', `_${oneLine(item.title)}_`, '')
         break
       case 'goal_event':
-        out.push(`_Goal ${item.action}${item.objective ? `: ${oneLine(item.objective)}` : ''}_`, '')
+        out.push(
+          item.action === 'limit_reached' && item.message
+            ? `_Goal stopped at the continuation limit: ${oneLine(item.message)}_`
+            : `_Goal ${item.action}${item.objective ? `: ${oneLine(item.objective)}` : ''}_`,
+          '',
+        )
         break
       case 'memory_event':
         out.push(`_Memory saved: ${item.files.map((file) => `\`${file.path}\``).join(', ')}_`, '')

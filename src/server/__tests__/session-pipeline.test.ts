@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 import { OutputPipeline } from '../session/outputPipeline.js'
+import { GOAL_LIMIT_OUTPUT_PREFIX } from '../../goals/goalHookMarker.js'
 import type { SessionStateEvent } from '../session/state/types.js'
 import type { ServerMessage } from '../ws/protocol.js'
 import {
@@ -118,6 +119,52 @@ describe('output pipeline', () => {
     emit({ type: 'system', subtype: 'session_state_changed', state: 'running', uuid: 'u3', session_id: 's1' })
     emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'u4', session_id: 's1' })
     expect(store.get('s1').turn).toEqual({ phase: 'idle' })
+  })
+
+  it('records the evaluator reason in the session goal state when the continuation limit is reached', () => {
+    const store = new SessionStateStore()
+    const source = fakeSource()
+    const broadcasts: ServerMessage[] = []
+    const pipeline = new OutputPipeline('s1', source, {
+      broadcast: (_id, message) => broadcasts.push(message),
+      apply: (id, event) => { store.apply(id, event) },
+    })
+    pipeline.attach(1)
+    pipeline.gate = undefined
+
+    source.callbacks[0]!({
+      type: 'system',
+      subtype: 'local_command',
+      content: '<local-command-stdout>Goal set: ship the smoke test</local-command-stdout>',
+      uuid: 'goal-set',
+      session_id: 's1',
+    })
+    source.callbacks[0]!({
+      type: 'system',
+      subtype: 'local_command',
+      content: `<local-command-stdout>${GOAL_LIMIT_OUTPUT_PREFIX}2 tests still failing</local-command-stdout>`,
+      uuid: 'goal-limit',
+      session_id: 's1',
+    })
+
+    expect(broadcasts).toMatchObject([
+      { type: 'transcript_item', item: { type: 'goal_event', action: 'created', objective: 'ship the smoke test' } },
+      {
+        type: 'transcript_item',
+        item: {
+          type: 'goal_event',
+          action: 'limit_reached',
+          continuations: '10',
+          message: '2 tests still failing',
+        },
+      },
+    ])
+    expect(store.get('s1').activeGoal).toMatchObject({
+      action: 'limit_reached',
+      status: 'active',
+      objective: 'ship the smoke test',
+      message: '2 tests still failing',
+    })
   })
 
   it('starts each process generation with a fresh stream state', () => {

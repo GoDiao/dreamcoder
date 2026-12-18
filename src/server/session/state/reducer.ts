@@ -308,7 +308,6 @@ function applyGoal(
     objective: goal.objective ?? base?.objective,
     budget: goal.budget ?? base?.budget,
     elapsed: goal.elapsed ?? base?.elapsed,
-    continuations: goal.continuations ?? base?.continuations,
     message: goal.message ?? base?.message,
     updatedAt,
   }
