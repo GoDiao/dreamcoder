@@ -10,6 +10,7 @@ import {
   switchSession,
 } from '../bootstrap/state.js'
 import { clearSystemPromptSections } from '../constants/systemPromptSections.js'
+import { getSystemContext, getUserContext } from '../context.js'
 import { restoreCostStateForSession } from '../cost-tracker.js'
 import type { AppState } from '../state/AppState.js'
 import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js'
@@ -24,6 +25,7 @@ import { asSessionId } from '../types/ids.js'
 import type {
   AttributionSnapshotMessage,
   PersistedWorktreeSession,
+  SessionStartContext,
 } from '../types/logs.js'
 import type { Message } from '../types/message.js'
 import { clearMemoryFileCaches } from './claudemd.js'
@@ -285,9 +287,15 @@ type ResumeLoadResult = {
   tag?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  sessionStartContext?: SessionStartContext
   prNumber?: number
   prUrl?: string
   prRepository?: string
+}
+
+export function clearContextCachesAfterRestore(): void {
+  getUserContext.cache.clear?.()
+  getSystemContext.cache.clear?.()
 }
 
 /**
@@ -443,6 +451,7 @@ export async function processResumedConversation(
   restoreSessionMetadata(
     opts.forkSession ? { ...result, worktreeSession: undefined } : result,
   )
+  clearContextCachesAfterRestore()
 
   if (!opts.forkSession) {
     // Cd back into the worktree the session was in when it last exited.
