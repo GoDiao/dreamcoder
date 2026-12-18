@@ -253,7 +253,7 @@ type RuntimeSelection = { providerId: string | null; modelId: string; effort?: s
 | `runtime.desired` | 客户端请求、建会话、分叉 | 是 | `runtime-config`（新增） |
 | `runtime.effective` | 仅 CLI 汇报（`init.model` 等） | 否 | — |
 | `title` | 改名、AI 生成、`/goal` | 是 | `custom-title`、`ai-title`（已有） |
-| `workspace` | 建会话（`resolveSessionWorkDir`）、CLI 的 `workspace_changed`（EnterWorktree/ExitWorktree；打印模式恢复时也报告） | 是 | 只随 `session-meta` 在建会话时写入；`workspace_changed` 不改会话目录 |
+| `workspace` | 建会话（`resolveSessionWorkDir`）、`--worktree` 启动（记录 worktree 路径为会话目录）、CLI 的 `workspace_changed`（EnterWorktree/ExitWorktree；打印模式恢复时也报告） | 是 | 只随 `session-meta` 在建会话和 `--worktree` 启动时写入；`workspace_changed` 不改会话目录 |
 | `process` | 仅 ProcessSupervisor | 否 | — |
 | `turn` | 仅 OutputPipeline | 否 | — |
 | `pendingPermissions` | OutputPipeline（出现、撤销）、CommandRouter（已处理） | 否，CLI 退出即失效 | — |

@@ -1002,6 +1002,13 @@ async function ensureCliSessionStarted(
     await sendRepositoryStartupStatus(sessionId, reason)
     console.log(`[WS] Starting CLI for ${sessionId} due to ${reason}`)
     await conversationService.startSession(sessionId, workDir, buildSdkUrl(sessionId), runtimeSettings)
+    const startedWorkDir = conversationService.getSessionWorkDir(sessionId)
+    if (startedWorkDir && startedWorkDir !== workDir) {
+      store.apply(sessionId, {
+        type: 'workspace_reported',
+        workspace: { workDir: startedWorkDir, workDirExists: true },
+      })
+    }
   })()
 
   getSessionRuntime(sessionId).startup = startup

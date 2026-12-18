@@ -365,20 +365,21 @@ describe('worktree working directory reports', () => {
   })
 
   it('leaves the launch directory and session metadata alone when the CLI reports a new workspace', () => {
-    const update = spyOn(conversationService, 'updateSessionWorkDir').mockImplementation(() => {})
+    const sessionId = `worktree-session-${crypto.randomUUID()}`
+    const sessions = (conversationService as any).sessions as Map<string, { workDir: string }>
+    sessions.set(sessionId, { workDir: '/repo' })
     const append = spyOn(sessionService, 'appendSessionMetadata').mockResolvedValue(undefined)
 
-    handleRawCliMessage('worktree-session', {
-      type: 'system',
-      subtype: 'workspace_changed',
-      cwd: '/repo/.claude/worktrees/try',
-    })
-    handleRawCliMessage('worktree-session', { type: 'system', subtype: 'init', cwd: '/repo/desktop' })
+    try {
+      translateCliMessage({ type: 'system', subtype: 'workspace_changed', cwd: '/repo/.claude/worktrees/try' }, sessionId)
+      translateCliMessage({ type: 'system', subtype: 'init', cwd: '/repo/desktop' }, sessionId)
 
-    expect(update).not.toHaveBeenCalled()
-    expect(append).not.toHaveBeenCalled()
-
-    update.mockRestore()
-    append.mockRestore()
+      expect(getSessionState(sessionId)?.workspace.workDir).toBe('/repo/.claude/worktrees/try')
+      expect(conversationService.getSessionWorkDir(sessionId)).toBe('/repo')
+      expect(append).not.toHaveBeenCalled()
+    } finally {
+      sessions.delete(sessionId)
+      append.mockRestore()
+    }
   })
 })

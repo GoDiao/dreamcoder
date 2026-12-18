@@ -22,7 +22,6 @@ const {
   updateTabTitleMock,
   updateTabStatusMock,
   updateSessionTitleMock,
-  updateSessionWorkDirMock,
   fetchSessionsMock,
   refreshAllMock,
   sessionStoreSnapshot,
@@ -45,7 +44,6 @@ const {
   updateTabTitleMock: vi.fn(),
   updateTabStatusMock: vi.fn(),
   updateSessionTitleMock: vi.fn(),
-  updateSessionWorkDirMock: vi.fn(),
   fetchSessionsMock: vi.fn(async () => {}),
   refreshAllMock: vi.fn(async () => {}),
   sessionStoreSnapshot: {
@@ -122,7 +120,6 @@ vi.mock('./sessionStore', () => ({
     getState: () => ({
       sessions: sessionStoreSnapshot.sessions,
       updateSessionTitle: updateSessionTitleMock,
-      updateSessionWorkDir: updateSessionWorkDirMock,
       fetchSessions: fetchSessionsMock,
     }),
   },
@@ -235,7 +232,6 @@ describe('chatStore history mapping', () => {
     updateTabTitleMock.mockReset()
     updateTabStatusMock.mockReset()
     updateSessionTitleMock.mockReset()
-    updateSessionWorkDirMock.mockReset()
     vi.mocked(sessionsApi.getTranscript).mockReset()
     vi.mocked(sessionsApi.getTranscript).mockResolvedValue(transcriptOf([]))
     sessionStoreSnapshot.sessions = []
@@ -3267,29 +3263,15 @@ describe('chatStore history mapping', () => {
     expect(updateTabTitleMock).toHaveBeenCalledWith(TEST_SESSION_ID, 'Fix the login bug')
   })
 
-  it('moves the session to the worktree directory the server reports', () => {
+  it('exposes the worktree workspace the server reports through the session mirror', () => {
     useChatStore.setState({ sessions: { [TEST_SESSION_ID]: makeSession({ chatState: 'idle' }) } })
     sendSnapshot(mirrorState())
-    updateSessionWorkDirMock.mockClear()
 
     sendPatch(2, { workspace: { workDir: '/repo/.claude/worktrees/try', projectRoot: '/repo', workDirExists: true } })
 
-    expect(updateSessionWorkDirMock).toHaveBeenCalledWith(
-      TEST_SESSION_ID,
+    expect(useChatStore.getState().sessions[TEST_SESSION_ID]?.mirror?.workspace.workDir).toBe(
       '/repo/.claude/worktrees/try',
-      true,
     )
-  })
-
-  it('leaves the session directory alone when a patch does not move the workspace', () => {
-    useChatStore.setState({ sessions: { [TEST_SESSION_ID]: makeSession({ chatState: 'idle' }) } })
-    sendSnapshot(mirrorState())
-    updateSessionWorkDirMock.mockClear()
-
-    sendPatch(2, { title: { text: 'Fix the login bug', source: 'ai' } })
-    sendPatch(3, { workspace: { workDir: '/repo', projectRoot: '/repo', workDirExists: true } })
-
-    expect(updateSessionWorkDirMock).not.toHaveBeenCalled()
   })
 
   it('sends a desktop notification when the agent finishes a markdown reply', () => {

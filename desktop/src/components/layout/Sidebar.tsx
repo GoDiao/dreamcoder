@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../shared/ConfirmDialog'
 import type { SessionListItem, SessionParent } from '../../types/session'
 import { useTabStore, ARTIFACTS_TAB_ID, SCHEDULED_TAB_ID, kanbanTabId, openBoardTab } from '../../stores/tabStore'
 import { boardForProject, useInboxCount, useKanbanStore } from '../../stores/kanbanStore'
-import { useChatStore } from '../../stores/chatStore'
+import { useChatStore, useSessionField } from '../../stores/chatStore'
 import { useOpenTargetStore } from '../../stores/openTargetStore'
 import { desktopUiPreferencesApi, type SidebarProjectPreferences } from '../../api/desktopUiPreferences'
 import { SidebarMoreMenu } from './SidebarMoreMenu'
@@ -979,8 +979,8 @@ export function Sidebar({ isMobile = false, onRequestClose }: SidebarProps) {
                                       </span></HintTooltip>
                                     )}
                                     <SessionRowMeta
+                                      session={session}
                                       isRunning={runningSessionIds.has(session.id)}
-                                      isWorktree={isWorktreeSession(session)}
                                       relation={session.parent?.kind === 'side' ? undefined : session.parent?.kind}
                                       t={t}
                                     />
@@ -1437,11 +1437,12 @@ function projectSubtitle(projectRoot: string | null | undefined, fallbackKey: st
   return compactProjectPath(projectRoot)
 }
 
-function isWorktreeSession(session: SessionListItem): boolean {
-  if (!session.workDir) return false
-  if (/[\\/]\.claude[\\/]worktrees[\\/]/.test(session.workDir)) return true
-  if (!session.projectRoot || session.workDir === session.projectRoot) return false
-  return !isSameOrChildPath(session.workDir, session.projectRoot)
+function isWorktreeSession(session: SessionListItem, workspaceWorkDir: string | undefined): boolean {
+  const workDir = workspaceWorkDir || session.workDir
+  if (!workDir) return false
+  if (/[\\/]\.claude[\\/]worktrees[\\/]/.test(workDir)) return true
+  if (!session.projectRoot || workDir === session.projectRoot) return false
+  return !isSameOrChildPath(workDir, session.projectRoot)
 }
 
 function isSameOrChildPath(childPath: string, parentPath: string): boolean {
@@ -1466,16 +1467,18 @@ function domSafeProjectKey(projectKey: string): string {
 }
 
 function SessionRowMeta({
+  session,
   isRunning,
-  isWorktree,
   relation,
   t,
 }: {
+  session: SessionListItem
   isRunning: boolean
-  isWorktree: boolean
   relation: ListedRelation | undefined
   t: (key: TranslationKey, params?: Record<string, string | number>) => string
 }) {
+  const workspaceWorkDir = useSessionField(session.id, 'mirror')?.workspace.workDir
+  const isWorktree = isWorktreeSession(session, workspaceWorkDir)
   return (
     <span hidden={!isRunning && !isWorktree && !relation} className="flex h-[18px] flex-shrink-0 items-center gap-1 text-subtle-foreground">
         <HintTooltip content={t('sidebar.sessionRunning')}><span hidden={!isRunning}

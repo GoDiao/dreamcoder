@@ -317,16 +317,17 @@ describe('WebSocket restarts wait for the turn to end', () => {
     spyOn(sessionService, 'appendSessionPermissionMode').mockResolvedValue()
     const stopSession = spyOn(conversationService, 'stopSession').mockImplementation(() => {})
     const startSession = spyOn(conversationService, 'startSession').mockResolvedValue(undefined as any)
-    let sessionDir = '/repo'
-    spyOn(conversationService, 'getSessionWorkDir').mockImplementation(() => sessionDir)
-    spyOn(conversationService, 'updateSessionWorkDir').mockImplementation((_id: string, dir: string) => { sessionDir = dir })
+    const getSessionWorkDir = spyOn(conversationService, 'getSessionWorkDir').mockReturnValue('/repo')
+    const appendMetadata = spyOn(sessionService, 'appendSessionMetadata').mockResolvedValue()
     const desktop = makeClientSocket(sessionId)
     handleWebSocket.open(desktop)
     sessionStateStore.apply(sessionId, { type: 'turn_started', at: 1 })
 
     cli.emit({ type: 'system', subtype: 'workspace_changed', cwd: '/repo/.claude/worktrees/try' })
     expect(getSessionState(sessionId)?.workspace.workDir).toBe('/repo/.claude/worktrees/try')
-    expect(sessionDir).toBe('/repo')
+    expect(getSessionWorkDir).toHaveBeenCalledWith(sessionId)
+    expect(conversationService.getSessionWorkDir(sessionId)).toBe('/repo')
+    expect(appendMetadata).not.toHaveBeenCalled()
 
     handleWebSocket.message(desktop, JSON.stringify({ type: 'set_permission_mode', mode: 'bypassPermissions' }))
     cli.emit({ type: 'result', usage: { input_tokens: 0, output_tokens: 0 } })
@@ -334,6 +335,7 @@ describe('WebSocket restarts wait for the turn to end', () => {
 
     expect(stopSession).toHaveBeenCalled()
     expect(startSession.mock.calls[0]?.[1]).toBe('/repo')
+    expect(appendMetadata).not.toHaveBeenCalled()
   })
 })
 

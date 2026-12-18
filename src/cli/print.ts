@@ -39,6 +39,7 @@ import {
   parseAgentsFromJson,
 } from 'src/tools/AgentTool/loadAgentsDir.js'
 import type { Message, NormalizedUserMessage } from 'src/types/message.js'
+import type { PersistedWorktreeSession } from 'src/types/logs.js'
 import type { QueuedCommand } from 'src/types/textInputTypes.js'
 import {
   dequeue,
@@ -724,6 +725,9 @@ export async function runHeadless(
     sessionStartHooksPromise: options.sessionStartHooksPromise,
     restoredWorkerState: structuredIO.restoredWorkerState,
   })
+  for (const event of drainSdkEvents()) {
+    structuredIO.outbound.enqueue(event)
+  }
 
   // SessionStart hooks can emit initialUserMessage — the first user turn for
   // headless orchestrator sessions where stdin is empty and additionalContext
@@ -4862,6 +4866,15 @@ type LoadInitialMessagesResult = {
   agentSetting?: string
 }
 
+export function reportResumedWorktree(
+  worktreeSession: PersistedWorktreeSession | null | undefined,
+  forkSession: boolean | undefined,
+): void {
+  if (forkSession || !worktreeSession) return
+  restoreWorktreeForResume(worktreeSession)
+  emitWorkspaceChanged(getCwd())
+}
+
 async function loadInitialMessages(
   setAppState: (f: (prev: AppState) => AppState) => void,
   options: {
@@ -4935,8 +4948,7 @@ async function loadInitialMessages(
             : result,
         )
         if (!options.forkSession && result.worktreeSession) {
-          restoreWorktreeForResume(result.worktreeSession)
-          emitWorkspaceChanged(getCwd())
+          reportResumedWorktree(result.worktreeSession, options.forkSession)
         }
 
         // Write mode entry for the resumed session
@@ -5139,8 +5151,7 @@ async function loadInitialMessages(
           : result,
       )
       if (!options.forkSession && result.worktreeSession) {
-        restoreWorktreeForResume(result.worktreeSession)
-        emitWorkspaceChanged(getCwd())
+        reportResumedWorktree(result.worktreeSession, options.forkSession)
       }
 
       // Write mode entry for the resumed session

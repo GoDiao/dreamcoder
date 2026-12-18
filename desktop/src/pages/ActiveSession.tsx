@@ -8,6 +8,7 @@ import {
   type TabType,
 } from '../stores/tabStore'
 import { useSessionStore } from '../stores/sessionStore'
+import { useSessionField } from '../stores/chatStore'
 import { useTeamStore } from '../stores/teamStore'
 import { useWorkspacePanelStore } from '../stores/workspacePanelStore'
 import { useTranslation } from '../i18n'
@@ -33,7 +34,11 @@ function getPathName(path: string | null | undefined) {
   return path.split(/[\\/]/).filter(Boolean).pop()
 }
 
-function getSessionTerminalCwd(session: SessionListItem | undefined) {
+function getSessionTerminalCwd(
+  session: SessionListItem | undefined,
+  workspace: { workDir: string; workDirExists: boolean } | undefined,
+) {
+  if (workspace?.workDir && workspace.workDirExists !== false) return workspace.workDir
   if (!session) return undefined
   if (session.workDir && session.workDirExists !== false) return session.workDir
   return session.projectPath || undefined
@@ -54,6 +59,7 @@ export function ActiveSession() {
   const sessions = useSessionStore((s) => s.sessions)
 
   const session = sessions.find((s) => s.id === activeTabId)
+  const activeWorkspace = useSessionField(activeTabId, 'mirror')?.workspace
   const memberInfo = useTeamStore((s) => activeTabId ? s.getMemberBySessionId(activeTabId) : null)
   const activeTeam = useTeamStore((s) => s.activeTeam)
   const isMemberSession = !!memberInfo
@@ -85,7 +91,9 @@ export function ActiveSession() {
   const projectName = getSessionProjectName(session, workspaceStatus?.repoName)
   const branch = workspaceStatus?.branch ?? undefined
   const contextLabel = [projectName, branch].filter(Boolean).join(' · ') || undefined
-  const openProjectPath = session?.workDirExists !== false ? session?.workDir ?? null : null
+  const openProjectPath = activeWorkspace?.workDir && activeWorkspace.workDirExists !== false
+    ? activeWorkspace.workDir
+    : session?.workDirExists !== false ? session?.workDir ?? null : null
   const showHeader = !isMemberSession && !isMobileLayout
 
   return (
@@ -97,7 +105,7 @@ export function ActiveSession() {
         panel={{
           panelId: activeTabId,
           sessionTitle: session?.title || t('session.untitled'),
-          terminalCwd: getSessionTerminalCwd(session),
+          terminalCwd: getSessionTerminalCwd(session, activeWorkspace),
           contextLabel,
           projectRoot: openProjectPath,
         }}
