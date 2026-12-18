@@ -43,7 +43,9 @@ type WorkspaceChatContextStore = {
 }
 
 function makeReferenceId(reference: Omit<WorkspaceChatReference, 'id'>) {
-  if (reference.kind === 'browser' || reference.kind === 'artifact-edit') return getReferenceDedupKey(reference)
+  if (reference.kind === 'browser' || reference.kind === 'artifact-edit' || reference.kind === 'chat-selection') {
+    return getReferenceDedupKey(reference)
+  }
   const linePart = reference.lineStart
     ? `${reference.lineStart}-${reference.lineEnd ?? reference.lineStart}`
     : reference.messageId ?? 'file'

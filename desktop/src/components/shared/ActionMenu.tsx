@@ -2,6 +2,7 @@ import { Fragment, useRef, useState, type ReactElement, type ReactNode } from 'r
 import { createPortal } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
 import { useMenuAction } from '../../hooks/useMenuAction'
+import { getSelectionAnchor, readComposedRange } from '../../lib/selectionPopover'
 import { Tooltip } from './Tooltip'
 import { Button } from './ui/button'
 import {
@@ -166,15 +167,26 @@ export function RowActionMenu({ actions, children, triggerLabel, disabled, testI
 
   const region = (
     <ContextMenuTrigger asChild selectable={selectable} onContextMenu={(event) => {
+      if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+        event.preventDefault()
+        return
+      }
       const active = event.target instanceof Element ? event.target.closest('button, [tabindex]') : null
       const rowButton = selectable ? null : event.currentTarget.querySelector('button')
       contextReturnFocus.current = active instanceof HTMLElement ? active : rowButton
       if (!triggerLabel) menu.triggerRef.current = rowButton
     }} onKeyDown={(event) => {
+      if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
       if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
       event.preventDefault()
       const bounds = event.currentTarget.getBoundingClientRect()
-      event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: bounds.left, clientY: bounds.bottom }))
+      const range = selectable ? readComposedRange(event.currentTarget) : null
+      const point = range
+        ? getSelectionAnchor(range, { clientX: bounds.left, clientY: bounds.bottom })
+        : null
+      const clientX = point ? point.x : bounds.left
+      const clientY = point ? point.y + point.height : bounds.bottom
+      event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY }))
     }}>
       {children(trigger, dropdownOpen || contextOpen)}
     </ContextMenuTrigger>

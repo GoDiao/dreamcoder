@@ -68,7 +68,7 @@ that only renames props or passes them through does not belong here.
 | `TreeConnector` | Elbow lines between nested rows, shared by the sidebar session tree and the board's hierarchy view |
 | `MobileBottomSheet` | Drawer with localized title and close control |
 | `Tooltip` | The tooltip entry point: a Tooltip and content wrapper that keeps the trigger mounted when the content is empty; the single `TooltipProvider` (400 ms delay) is mounted in `App`. `ActivitySettings` and `TerminalSettings` use `ui/tooltip` directly because they need an instant delay, a controlled open state or custom content |
-| `ActionMenu` | Shared Dropdown Menu and Context Menu actions/focus handling; entries can be plain submenus (`MenuSubmenu`) in both menus, and the dropdown also takes single-choice submenus (`MenuChoiceGroup`). `RowActionMenu` with `selectable` keeps text selectable inside its right-click region, as the workspace code and Markdown previews need; `AnchoredActionMenu` opens the same menu at a given screen rectangle, for menus another library positions (the file tree) |
+| `ActionMenu` | Shared Dropdown Menu and Context Menu actions/focus handling; entries can be plain submenus (`MenuSubmenu`) in both menus, and the dropdown also takes single-choice submenus (`MenuChoiceGroup`). `RowActionMenu` with `selectable` keeps text selectable inside its right-click region and anchors keyboard-opened menus (`ContextMenu` / `Shift+F10`) to the active text selection, as the chat messages and workspace code/Markdown previews need; `AnchoredActionMenu` opens the same menu at a given screen rectangle, for menus another library positions (the file tree) |
 | `ResponsivePopover` | Popover on desktop and bottom sheet on mobile |
 | `CopyButton` | Button, Tooltip and `useCopyAndNotify`, which wraps the clipboard helper with localized success and failure toasts |
 | `DirectoryPicker`, `RepositoryLaunchControls` | DreamCoder project/branch workflows using shared popovers, Command and controls |
@@ -96,7 +96,7 @@ picker through `ui/input`.
 
 | Component or area | Source and local behavior |
 | --- | --- |
-| `chat/UserMessage` | Plain elements; existing attachments and edit behavior |
+| `chat/UserMessage`, `chat/AssistantMessage` | Plain message shells wrapped with `RowActionMenu` (`selectable`) in `MessageList` for the message and selection context menu (skipped on touch H5); existing attachments, markdown and edit behavior |
 | `chat/ThinkingBlock`, `chat/ToolCallBlock` | Trace lines; running-title shimmer in the theme stylesheet, with the existing `ToolCallGroup` grouping and Bash command summaries |
 | `chat/CodeViewer`, code in tool output | Code Block + the shared Shiki loader; GitHub light/dark syntax themes, plain text during loading or failure |
 | `chat/DiffViewer`, `workspace/WorkspaceCodeSurface` (`WorkspaceDiffSurface`) | Pierre FileDiff; workspace line comments, selection quotes and large-diff virtualization remain local integrations |

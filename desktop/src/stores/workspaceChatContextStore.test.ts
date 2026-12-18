@@ -320,4 +320,36 @@ describe('workspaceChatContextStore', () => {
 
     expect(prompt).toBe('')
   })
+
+  it('assigns distinct ids to chat selections sharing the same 48-character prefix', () => {
+    const store = useWorkspaceChatContextStore.getState()
+    const firstParagraph = 'This opening paragraph is intentionally longer than forty-eight characters so prefix truncation would collide.'
+    const wholeMessage = `${firstParagraph}\n\nAnd here is the second paragraph of the same message.`
+
+    store.addReference('session-1', {
+      kind: 'chat-selection',
+      path: 'chat://assistant/assistant-1',
+      name: 'Assistant message',
+      sourceRole: 'assistant',
+      messageId: 'assistant-1',
+      quote: firstParagraph,
+    })
+    store.addReference('session-1', {
+      kind: 'chat-selection',
+      path: 'chat://assistant/assistant-1',
+      name: 'Assistant message',
+      sourceRole: 'assistant',
+      messageId: 'assistant-1',
+      quote: wholeMessage,
+    })
+
+    const references = useWorkspaceChatContextStore.getState().referencesBySession['session-1'] ?? []
+    expect(references).toHaveLength(2)
+    expect(references[0]!.id).not.toBe(references[1]!.id)
+
+    store.removeReference('session-1', references[0]!.id)
+    const remaining = useWorkspaceChatContextStore.getState().referencesBySession['session-1'] ?? []
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0]?.quote).toBe(wholeMessage)
+  })
 })
