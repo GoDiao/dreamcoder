@@ -167,12 +167,16 @@ export function RowActionMenu({ actions, children, triggerLabel, disabled, testI
 
   const region = (
     <ContextMenuTrigger asChild selectable={selectable} onContextMenu={(event) => {
+      if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+        event.preventDefault()
+        return
+      }
       const active = event.target instanceof Element ? event.target.closest('button, [tabindex]') : null
       const rowButton = selectable ? null : event.currentTarget.querySelector('button')
       contextReturnFocus.current = active instanceof HTMLElement ? active : rowButton
       if (!triggerLabel) menu.triggerRef.current = rowButton
     }} onKeyDown={(event) => {
-      if (event.defaultPrevented) return
+      if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
       if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
       event.preventDefault()
       const bounds = event.currentTarget.getBoundingClientRect()

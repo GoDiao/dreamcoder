@@ -2,7 +2,7 @@ import { useTranslation } from '../../i18n'
 import { memo, useMemo, type ReactElement, type ReactNode } from 'react'
 import type { UIAttachment } from '../../types/chat'
 import { browserReferenceAttachment } from '../../lib/browserReferenceView'
-import { splitBrowserReferencePrompt } from '../../lib/browserReferences'
+import { parseBrowserReferencePrompt } from '../../lib/browserReferences'
 import { AttachmentGallery } from './AttachmentGallery'
 import { MessageActionBar, type MessageBranchAction } from './MessageActionBar'
 
@@ -17,11 +17,11 @@ type Props = {
 export const UserMessage = memo(function UserMessage({ content: rawContent, attachments: rawAttachments, branchAction, timestamp, wrapBubble }: Props) {
   const t = useTranslation()
   const { content, attachments } = useMemo(() => {
-    const { references, text } = splitBrowserReferencePrompt(rawContent)
-    if (references.length === 0) return { content: text, attachments: rawAttachments }
+    const parsed = parseBrowserReferencePrompt(rawContent)
+    if (!parsed) return { content: rawContent, attachments: rawAttachments }
     return {
-      content: text,
-      attachments: [...references.map((reference) => browserReferenceAttachment(reference)), ...(rawAttachments ?? [])],
+      content: parsed.rest,
+      attachments: [...parsed.references.map((reference) => browserReferenceAttachment(reference)), ...(rawAttachments ?? [])],
     }
   }, [rawContent, rawAttachments])
   const hasText = content.trim().length > 0

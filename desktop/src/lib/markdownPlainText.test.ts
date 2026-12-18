@@ -66,4 +66,29 @@ describe('markdownToPlainText', () => {
     expect(markdownToPlainText('> Quoted **line**')).toBe('Quoted line')
     expect(markdownToPlainText('| A | B |\n| - | - |\n| 1 | 2 |')).toBe('A\tB\n1\t2')
   })
+
+  it('preserves task-list checked and unchecked state including nested items', () => {
+    const source = [
+      '- [x] Done task',
+      '- [ ] Pending task',
+      '  - [x] Nested done',
+      '  - [ ] Nested todo',
+    ].join('\n')
+
+    expect(markdownToPlainText(source)).toBe(
+      [
+        '- [x] Done task',
+        '- [ ] Pending task',
+        '  - [x] Nested done',
+        '  - [ ] Nested todo',
+      ].join('\n'),
+    )
+  })
+
+  it('converts inline HTML br tags into line breaks', () => {
+    expect(markdownToPlainText('First<br>Second<br/>Third<br />Fourth')).toBe(
+      'First\nSecond\nThird\nFourth',
+    )
+    expect(markdownToPlainText('<div>Alpha<BR />Beta</div>')).toBe('Alpha\nBeta')
+  })
 })

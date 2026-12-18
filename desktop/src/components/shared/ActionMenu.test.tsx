@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -104,5 +105,83 @@ describe('RowActionMenu', () => {
     expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Open row' }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('anchors keyboard-opened menus on a selectable region to the active text selection', async () => {
+    render(
+      <RowActionMenu
+        selectable
+        actions={[{ id: 'copy', label: 'Copy', onSelect: () => undefined }]}
+      >
+        {() => <div tabIndex={0}>Selectable paragraph text</div>}
+      </RowActionMenu>,
+    )
+
+    const region = screen.getByText('Selectable paragraph text')
+    vi.spyOn(region, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 200, 40))
+
+    act(() => region.focus())
+
+    const textNode = region.firstChild as Text
+    const range = document.createRange()
+    range.setStart(textNode, 0)
+    range.setEnd(textNode, 10)
+    const selectionRect = new DOMRect(320, 140, 90, 24)
+    Object.assign(range, {
+      getClientRects: () => [selectionRect],
+      getBoundingClientRect: () => selectionRect,
+    })
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+
+    const dispatched: Array<{ clientX: number; clientY: number }> = []
+    region.addEventListener('contextmenu', (event) => {
+      dispatched.push({ clientX: event.clientX, clientY: event.clientY })
+    })
+
+    fireEvent.keyDown(region, { key: 'ContextMenu' })
+
+    expect(await screen.findByRole('menuitem', { name: 'Copy' })).toBeInTheDocument()
+    expect(dispatched).toEqual([{ clientX: 320, clientY: 164 }])
+    selection?.removeAllRanges()
+  })
+
+  it('ignores pointer and keyboard context menu events bubbling from a portal', async () => {
+    render(
+      <RowActionMenu
+        selectable
+        actions={[{ id: 'copy', label: 'Copy', onSelect: () => undefined }]}
+      >
+        {() => (
+          <div tabIndex={0}>
+            <span>Inside region</span>
+            {createPortal(<button type="button">Portaled control</button>, document.body)}
+          </div>
+        )}
+      </RowActionMenu>,
+    )
+
+    const portaled = screen.getByRole('button', { name: 'Portaled control' })
+    fireEvent.contextMenu(portaled, { clientX: 40, clientY: 40 })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(portaled, { key: 'ContextMenu' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(portaled, { key: 'F10', shiftKey: true })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    const inside = screen.getByText('Inside region')
+    fireEvent.contextMenu(inside, { clientX: 100, clientY: 100 })
+    expect(await screen.findByRole('menuitem', { name: 'Copy' })).toBeInTheDocument()
+
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Copy' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+
+    const region = inside.parentElement as HTMLElement
+    act(() => region.focus())
+    fireEvent.keyDown(region, { key: 'ContextMenu' })
+    expect(await screen.findByRole('menuitem', { name: 'Copy' })).toBeInTheDocument()
   })
 })

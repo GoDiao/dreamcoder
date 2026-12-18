@@ -359,14 +359,6 @@ export function parseBrowserReferencePrompt(
   return { references, rest: text.slice(position).replace(/^\n+/, '') }
 }
 
-export function splitBrowserReferencePrompt(
-  text: string,
-): { references: ParsedBrowserReference[]; text: string } {
-  const parsed = parseBrowserReferencePrompt(text)
-  if (!parsed) return { references: [], text }
-  return { references: parsed.references, text: parsed.rest }
-}
-
 function hostOf(url: string) {
   try {
     return new URL(url).host || url

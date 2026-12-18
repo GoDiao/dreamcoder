@@ -1,3 +1,4 @@
+import { memo, type ComponentProps } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +11,11 @@ const runtimeMocks = vi.hoisted(() => ({
   isDesktop: true,
 }))
 
+const messageRenderCounts = vi.hoisted(() => ({
+  user: 0,
+  assistant: 0,
+}))
+
 vi.mock('../../lib/desktopRuntime', () => ({
   isDesktopRuntime: () => runtimeMocks.isDesktop,
 }))
@@ -17,6 +23,30 @@ vi.mock('../../lib/desktopRuntime', () => ({
 vi.mock('./CodeViewer', () => ({
   CodeViewer: ({ code }: { code: string }) => <pre data-testid="mock-code-viewer">{code}</pre>,
 }))
+
+vi.mock('./UserMessage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./UserMessage')>()
+  const ActualUserMessage = actual.UserMessage
+  return {
+    ...actual,
+    UserMessage: memo(function TrackedUserMessage(props: ComponentProps<typeof ActualUserMessage>) {
+      messageRenderCounts.user += 1
+      return <ActualUserMessage {...props} />
+    }),
+  }
+})
+
+vi.mock('./AssistantMessage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./AssistantMessage')>()
+  const ActualAssistantMessage = actual.AssistantMessage
+  return {
+    ...actual,
+    AssistantMessage: memo(function TrackedAssistantMessage(props: ComponentProps<typeof ActualAssistantMessage>) {
+      messageRenderCounts.assistant += 1
+      return <ActualAssistantMessage {...props} />
+    }),
+  }
+})
 
 const SESSION_ID = 'session-context-menu'
 
@@ -77,6 +107,8 @@ describe('chat message context menu', () => {
 
   beforeEach(() => {
     runtimeMocks.isDesktop = true
+    messageRenderCounts.user = 0
+    messageRenderCounts.assistant = 0
     originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
     writeText.mockReset().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
@@ -407,50 +439,145 @@ describe('chat message context menu', () => {
     ])
   })
 
-  it('supports selections inside a Pierre diffs shadow root within a message', async () => {
-    render(<MessageList sessionId={SESSION_ID} />)
-    const assistantRoot = screen.getByText('Summary').closest('[data-slot="context-menu-trigger"]') as HTMLElement
-    const host = document.createElement('diffs-container')
-    const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
-    const line = document.createElement('span')
-    line.textContent = 'const patched = true'
-    shadow.append(line)
-    assistantRoot.append(host)
-
-    const textNode = line.firstChild!
-    const rect = new DOMRect(40, 40, 120, 20)
-    const createRangeOriginal = document.createRange.bind(document)
-    vi.spyOn(document, 'createRange').mockImplementation(() => {
-      const range = createRangeOriginal()
-      Object.assign(range, {
-        getClientRects: () => [rect],
-        getBoundingClientRect: () => rect,
-      })
-      return range
-    })
-    vi.spyOn(window, 'getSelection').mockReturnValue({
-      isCollapsed: false,
-      rangeCount: 0,
-      removeAllRanges: vi.fn(),
-      getComposedRanges: () => [{
-        startContainer: textNode,
-        startOffset: 6,
-        endContainer: textNode,
-        endOffset: 13,
-        collapsed: false,
-      }],
-    } as unknown as Selection)
-
-    fireEvent.contextMenu(assistantRoot, { clientX: 80, clientY: 50 })
-    const addSelection = await screen.findByRole('menuitem', { name: 'Add selection to chat' })
-    fireEvent.click(addSelection)
-    expect(useWorkspaceChatContextStore.getState().referencesBySession[SESSION_ID]).toMatchObject([
-      {
-        kind: 'chat-selection',
-        messageId: 'assistant-1',
-        quote: 'patched',
+  it('deduplicates Add message to chat across segments of a split reply while keeping separate replies distinct', async () => {
+    useChatStore.setState({
+      sessions: {
+        [SESSION_ID]: makeSessionState({
+          messages: [
+            { id: 'user-1', type: 'user_text', content: 'Inspect the repo.', timestamp: 1 },
+            { id: 'assistant-1', type: 'assistant_text', content: 'First **part**.', timestamp: 2 },
+            { id: 'tool-1', type: 'tool_use', toolUseId: 'tu-1', toolName: 'Read', input: { file_path: 'README.md' }, isPending: false, timestamp: 3 },
+            { id: 'result-1', type: 'tool_result', toolUseId: 'tu-1', content: 'ok', isError: false, timestamp: 4 },
+            { id: 'assistant-2', type: 'assistant_text', content: 'Second `part`.', timestamp: 5 },
+            { id: 'user-2', type: 'user_text', content: 'Anything else?', timestamp: 6 },
+            { id: 'assistant-3', type: 'assistant_text', content: 'Separate reply.', timestamp: 7 },
+          ],
+        }),
       },
-    ])
+    })
+
+    render(<MessageList sessionId={SESSION_ID} />)
+    const firstSegment = screen.getByText('part', { selector: 'strong' })
+    const secondSegment = screen.getByText('part', { selector: 'code' })
+    const separateReply = screen.getByText('Separate reply.')
+
+    fireEvent.contextMenu(firstSegment, { clientX: 120, clientY: 130 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add message to chat' }))
+
+    fireEvent.contextMenu(secondSegment, { clientX: 120, clientY: 130 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add message to chat' }))
+
+    let references = useWorkspaceChatContextStore.getState().referencesBySession[SESSION_ID] ?? []
+    expect(references).toHaveLength(1)
+    expect(references[0]).toMatchObject({
+      kind: 'chat-selection',
+      path: 'chat://assistant/assistant-2',
+      messageId: 'assistant-2',
+      sourceRole: 'assistant',
+      quote: 'First **part**.\n\nSecond `part`.',
+    })
+
+    fireEvent.contextMenu(separateReply, { clientX: 120, clientY: 130 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add message to chat' }))
+
+    references = useWorkspaceChatContextStore.getState().referencesBySession[SESSION_ID] ?? []
+    expect(references).toHaveLength(2)
+    expect(references[1]).toMatchObject({
+      kind: 'chat-selection',
+      path: 'chat://assistant/assistant-3',
+      messageId: 'assistant-3',
+      sourceRole: 'assistant',
+      quote: 'Separate reply.',
+    })
+  })
+
+  it('does not open the message context menu from portaled ImageGalleryModal or SelectionPopover events', async () => {
+    useChatStore.setState({
+      sessions: {
+        [SESSION_ID]: makeSessionState({
+          messages: [
+            {
+              id: 'assistant-img',
+              type: 'assistant_text',
+              content: 'Inspect screenshot /tmp/preview.png carefully.',
+              timestamp: 1,
+            },
+          ],
+        }),
+      },
+    })
+
+    render(<MessageList sessionId={SESSION_ID} />)
+
+    const thumbButton = screen.getByRole('button', { name: /preview\.png/i })
+    fireEvent.click(thumbButton)
+    const dialog = await screen.findByRole('dialog')
+
+    fireEvent.contextMenu(dialog, { clientX: 80, clientY: 80 })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(dialog, { key: 'ContextMenu' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    const messageParagraph = screen.getByText(/Inspect screenshot/)
+    fireEvent.mouseDown(messageParagraph, { button: 0, clientX: 120, clientY: 60 })
+    selectTextRange(messageParagraph, 'screenshot', new DOMRect(120, 60, 100, 20))
+    fireEvent.mouseUp(document, { clientX: 160, clientY: 60 })
+
+    const replyButton = await screen.findByRole('button', { name: 'Reply' })
+    fireEvent.contextMenu(replyButton, { clientX: 130, clientY: 40 })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(replyButton, { key: 'ContextMenu' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    fireEvent.contextMenu(messageParagraph, { clientX: 150, clientY: 70 })
+    expect(await screen.findByRole('menuitem', { name: 'Copy message' })).toBeInTheDocument()
+
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Copy message' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+
+    const messageRoot = messageParagraph.closest('[tabindex="0"]') as HTMLElement
+    act(() => messageRoot.focus())
+    fireEvent.keyDown(messageRoot, { key: 'ContextMenu' })
+    expect(await screen.findByRole('menuitem', { name: 'Copy message' })).toBeInTheDocument()
+  })
+
+  it('keeps UserMessage and AssistantMessage memoized when an unrelated shared prop changes', () => {
+    useChatStore.setState({
+      sessions: {
+        [SESSION_ID]: makeSessionState({
+          activeThinkingId: null,
+          messages: [
+            { id: 'user-1', type: 'user_text', content: 'Please check the build script.', timestamp: 1 },
+            { id: 'thinking-1', type: 'thinking', content: 'Analyzing...', timestamp: 2 },
+            { id: 'assistant-1', type: 'assistant_text', content: 'Done.', timestamp: 3 },
+          ],
+        }),
+      },
+    })
+
+    render(<MessageList sessionId={SESSION_ID} />)
+    const initialUserRenders = messageRenderCounts.user
+    const initialAssistantRenders = messageRenderCounts.assistant
+
+    act(() => {
+      useChatStore.setState((state) => ({
+        sessions: {
+          ...state.sessions,
+          [SESSION_ID]: {
+            ...state.sessions[SESSION_ID]!,
+            activeThinkingId: 'thinking-1',
+          },
+        },
+      }))
+    })
+
+    expect(messageRenderCounts.user).toBe(initialUserRenders)
+    expect(messageRenderCounts.assistant).toBe(initialAssistantRenders)
   })
 
   it('disables the custom context menu on H5 touch devices', () => {

@@ -1,5 +1,5 @@
 import { Tooltip as HintTooltip } from '../shared/Tooltip'
-import { useRef, useEffect, useMemo, memo, useState, useCallback, useDeferredValue, useLayoutEffect, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useRef, useEffect, useMemo, memo, useState, useCallback, useDeferredValue, useLayoutEffect, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactElement, type ReactNode } from 'react'
 import { ArrowDown, BookMarked, Bot, CheckCircle2, ChevronDown, ChevronRight, CircleStop, Copy, FileCode2, FileStack, LoaderCircle, MessageSquarePlus, Quote, Settings, Target, XCircle } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { sessionsApi, type SessionTurnCheckpoint } from '../../api/sessions'
@@ -33,7 +33,7 @@ import { getSelectionAnchor, isPointInRange, readComposedRange, readSelectedText
 import { ASK_USER_QUESTION_TOOL, CHOOSE_DESIGN_TEMPLATE_TOOL, isInlineQuestionTool } from '../../lib/inlineQuestionTools'
 import { isDesktopRuntime } from '../../lib/desktopRuntime'
 import { markdownToPlainText } from '../../lib/markdownPlainText'
-import { splitBrowserReferencePrompt } from '../../lib/browserReferences'
+import { parseBrowserReferencePrompt } from '../../lib/browserReferences'
 import { useCopyAndNotify } from '../../hooks/useCopyAndNotify'
 import { useMobileViewport, useViewportQuery } from '../../hooks/useMobileViewport'
 import { SelectionPopover } from '../shared/SelectionPopover'
@@ -347,6 +347,7 @@ function getBackgroundTaskLabel(
 function SelectableChatMessage({
   sessionId,
   messageId,
+  replyMessageId,
   role,
   content,
   copyContent,
@@ -356,6 +357,7 @@ function SelectableChatMessage({
 }: {
   sessionId: string
   messageId: string
+  replyMessageId?: string
   role: ChatMessageRole
   content: string
   copyContent?: string
@@ -376,18 +378,17 @@ function SelectableChatMessage({
     ? t('chat.assistantMessageReference')
     : t('chat.userMessageReference')
   const messageSource = useMemo(
-    () => (role === 'user' ? splitBrowserReferencePrompt(content).text : (copyContent ?? content)),
+    () => (role === 'user' ? (parseBrowserReferencePrompt(content)?.rest ?? content) : (copyContent ?? content)),
     [role, content, copyContent],
   )
-  const isMenuDisabled = contextMenuDisabled || !messageSource.trim()
 
-  const buildChatReference = (text: string) => ({
+  const buildChatReference = (text: string, targetMessageId = messageId) => ({
     kind: 'chat-selection' as const,
-    path: `chat://${role}/${messageId}`,
+    path: `chat://${role}/${targetMessageId}`,
     name: sourceName,
     quote: text,
     sourceRole: role,
-    messageId,
+    messageId: targetMessageId,
   })
 
   const addTextSelectionToChat = (text: string) => {
@@ -403,9 +404,7 @@ function SelectableChatMessage({
   }
 
   const addWholeMessageToChat = () => {
-    const trimmed = messageSource.trim()
-    if (!trimmed) return
-    addReference(sessionId, buildChatReference(trimmed))
+    addReference(sessionId, buildChatReference(messageSource.trim(), replyMessageId ?? messageId))
   }
 
   const startSideChatFromSelection = async () => {
@@ -422,6 +421,7 @@ function SelectableChatMessage({
   }
 
   const handleMouseDown = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
     if (event.button === 2 || (event.button === 0 && event.ctrlKey)) {
       preContextMenuSelectionRef.current = captureSelectionAtPoint(event)
       return
@@ -431,6 +431,7 @@ function SelectableChatMessage({
   }
 
   const handleKeyDownCapture = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
     if (event.defaultPrevented) return
     if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
     preContextMenuSelectionRef.current = undefined
@@ -438,6 +439,7 @@ function SelectableChatMessage({
   }
 
   const handleContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
     const fromKeyboard = keyboardOpenRef.current
     keyboardOpenRef.current = false
     const snapshot = preContextMenuSelectionRef.current
@@ -502,7 +504,7 @@ function SelectableChatMessage({
   const surface = (
     <div
       ref={rootRef}
-      tabIndex={isMenuDisabled ? undefined : 0}
+      tabIndex={contextMenuDisabled ? undefined : 0}
       onMouseDown={handleMouseDown}
       onKeyDownCapture={handleKeyDownCapture}
       onContextMenu={handleContextMenu}
@@ -516,7 +518,7 @@ function SelectableChatMessage({
   )
 
   return (
-    <RowActionMenu actions={menuActions} disabled={isMenuDisabled} selectable>
+    <RowActionMenu actions={menuActions} disabled={contextMenuDisabled} selectable>
       {() => surface}
     </RowActionMenu>
   )
@@ -744,25 +746,30 @@ function isTurnResponseMessage(message: UIMessage) {
   )
 }
 
-/**
- * A reply can be several texts with tool calls between them. Its copy and
- * branch buttons go under the last text only, and copy takes every text of the
- * reply. Maps that last text's id to the reply's full text.
- */
-export function getReplyCopyTexts(messages: UIMessage[]): Map<string, string> {
-  return collectReplyCopyTexts(messages, false)
+export type ReplyCopyInfo = {
+  text: string
+  replyId: string
+  isLastInReply: boolean
 }
 
-function collectReplyCopyTexts(messages: UIMessage[], allSegments: boolean): Map<string, string> {
-  const result = new Map<string, string>()
+export function collectReplyCopyInfo(
+  messages: UIMessage[],
+  previous: Map<string, ReplyCopyInfo> = new Map(),
+): Map<string, ReplyCopyInfo> {
+  const result = new Map<string, ReplyCopyInfo>()
   let texts: Array<Extract<UIMessage, { type: 'assistant_text' }>> = []
   const finishReply = () => {
     if (texts.length === 0) return
-    const combined = texts.map((text) => text.content.trim()).filter(Boolean).join('\n\n')
-    if (allSegments) {
-      for (const text of texts) result.set(text.id, combined)
-    } else {
-      result.set(texts[texts.length - 1]!.id, combined)
+    const text = texts.map((entry) => entry.content.trim()).filter(Boolean).join('\n\n')
+    const replyId = texts[texts.length - 1]!.id
+    for (const entry of texts) {
+      const isLastInReply = entry.id === replyId
+      const prior = previous.get(entry.id)
+      if (prior && prior.text === text && prior.replyId === replyId && prior.isLastInReply === isLastInReply) {
+        result.set(entry.id, prior)
+      } else {
+        result.set(entry.id, { text, replyId, isLastInReply })
+      }
     }
     texts = []
   }
@@ -1987,8 +1994,12 @@ export function MessageList({ sessionId, compact = false, canStartSideChat = fal
     return result
   }, [branchableMessageTargets, branchingMessageId, handleBranchMessage, t])
 
-  const replyCopyTextByMessageId = useMemo(() => getReplyCopyTexts(deferredMessages), [deferredMessages])
-  const fullReplyTextByMessageId = useMemo(() => collectReplyCopyTexts(deferredMessages, true), [deferredMessages])
+  const replyCopyInfoRef = useRef(new Map<string, ReplyCopyInfo>())
+  const replyCopyInfoByMessageId = useMemo(() => {
+    const next = collectReplyCopyInfo(deferredMessages, replyCopyInfoRef.current)
+    replyCopyInfoRef.current = next
+    return next
+  }, [deferredMessages])
   const isCoarsePointer = useViewportQuery('(pointer: coarse)')
   const isMobileViewport = useMobileViewport()
   const contextMenuDisabled = !isDesktopRuntime() && (isCoarsePointer || isMobileViewport)
@@ -2021,8 +2032,7 @@ export function MessageList({ sessionId, compact = false, canStartSideChat = fal
                 : null
             }
             branchAction={branchActionByMessageId.get(item.message.id)}
-            replyCopyText={replyCopyTextByMessageId.get(item.message.id)}
-            fullReplyText={fullReplyTextByMessageId.get(item.message.id)}
+            replyCopyInfo={replyCopyInfoByMessageId.get(item.message.id)}
             canStartSideChat={canStartSideChat}
             contextMenuDisabled={contextMenuDisabled}
           />
@@ -2155,8 +2165,7 @@ export const MessageBlock = memo(function MessageBlock({
   agentTaskNotifications,
   toolResult,
   branchAction,
-  replyCopyText,
-  fullReplyText,
+  replyCopyInfo,
   canStartSideChat = false,
   contextMenuDisabled = false,
 }: {
@@ -2170,12 +2179,49 @@ export const MessageBlock = memo(function MessageBlock({
     loading?: boolean
     onBranch: () => void
   }
-  replyCopyText?: string
-  fullReplyText?: string
+  replyCopyInfo?: ReplyCopyInfo
   canStartSideChat?: boolean
   contextMenuDisabled?: boolean
 }) {
   const t = useTranslation()
+  const messageId = message.id
+  const messageContent = message.type === 'user_text' || message.type === 'assistant_text' ? message.content : ''
+  const replyCopyText = replyCopyInfo?.text
+  const replyMessageId = replyCopyInfo?.replyId
+
+  const wrapUserBubble = useCallback(
+    (bubble: ReactElement) => (
+      <SelectableChatMessage
+        sessionId={sessionId}
+        messageId={messageId}
+        role="user"
+        content={messageContent}
+        canStartSideChat={canStartSideChat}
+        contextMenuDisabled={contextMenuDisabled}
+      >
+        {bubble}
+      </SelectableChatMessage>
+    ),
+    [canStartSideChat, contextMenuDisabled, messageContent, messageId, sessionId],
+  )
+
+  const wrapAssistantContent = useCallback(
+    (body: ReactElement) => (
+      <SelectableChatMessage
+        sessionId={sessionId}
+        messageId={messageId}
+        replyMessageId={replyMessageId}
+        role="assistant"
+        content={messageContent}
+        copyContent={replyCopyText}
+        canStartSideChat={canStartSideChat}
+        contextMenuDisabled={contextMenuDisabled}
+      >
+        {body}
+      </SelectableChatMessage>
+    ),
+    [canStartSideChat, contextMenuDisabled, messageContent, messageId, replyCopyText, replyMessageId, sessionId],
+  )
 
   switch (message.type) {
     case 'user_text':
@@ -2188,39 +2234,16 @@ export const MessageBlock = memo(function MessageBlock({
           attachments={message.attachments}
           branchAction={branchAction}
           timestamp={message.timestamp}
-          wrapBubble={(bubble) => (
-            <SelectableChatMessage
-              sessionId={sessionId}
-              messageId={message.id}
-              role="user"
-              content={message.content}
-              canStartSideChat={canStartSideChat}
-              contextMenuDisabled={contextMenuDisabled}
-            >
-              {bubble}
-            </SelectableChatMessage>
-          )}
+          wrapBubble={wrapUserBubble}
         />
       )
     case 'assistant_text':
       return (
         <AssistantMessage
           content={message.content}
-          branchAction={replyCopyText !== undefined ? branchAction : undefined}
-          replyCopyText={replyCopyText}
-          wrapContent={(body) => (
-            <SelectableChatMessage
-              sessionId={sessionId}
-              messageId={message.id}
-              role="assistant"
-              content={message.content}
-              copyContent={fullReplyText}
-              canStartSideChat={canStartSideChat}
-              contextMenuDisabled={contextMenuDisabled}
-            >
-              {body}
-            </SelectableChatMessage>
-          )}
+          branchAction={replyCopyInfo?.isLastInReply ? branchAction : undefined}
+          replyCopyText={replyCopyInfo?.isLastInReply ? replyCopyInfo.text : undefined}
+          wrapContent={wrapAssistantContent}
         />
       )
     case 'thinking':

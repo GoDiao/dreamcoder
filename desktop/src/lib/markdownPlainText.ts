@@ -1,5 +1,9 @@
 import { marked, type Token, type Tokens } from 'marked'
 
+function stripHtmlTags(html: string): string {
+  return html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+}
+
 function renderInlineTokens(tokens: Token[] | undefined, fallback = ''): string {
   if (!tokens || tokens.length === 0) return fallback
   return tokens.map((token) => renderInlineToken(token)).join('')
@@ -34,7 +38,7 @@ function renderInlineToken(token: Token): string {
     case 'escape':
       return (token as Tokens.Escape).text
     case 'html':
-      return (token as Tokens.HTML).text.replace(/<[^>]+>/g, '')
+      return stripHtmlTags((token as Tokens.HTML).text)
     default:
       return 'text' in token && typeof token.text === 'string' ? token.text : ''
   }
@@ -86,8 +90,9 @@ function renderList(list: Tokens.List, depth = 0): string {
   const start = typeof list.start === 'number' ? list.start : 1
   return list.items
     .map((item, index) => {
-      const marker = list.ordered ? `${start + index}. ` : '- '
-      return renderListItem(item, marker, depth)
+      const prefix = list.ordered ? `${start + index}. ` : '- '
+      const checkbox = item.task ? (item.checked ? '[x] ' : '[ ] ') : ''
+      return renderListItem(item, `${prefix}${checkbox}`, depth)
     })
     .filter(Boolean)
     .join('\n')
@@ -120,7 +125,7 @@ function renderBlockToken(token: Token, depth = 0): string {
       return [header, ...rows].filter(Boolean).join('\n')
     }
     case 'html':
-      return (token as Tokens.HTML).text.replace(/<[^>]+>/g, '').trim()
+      return stripHtmlTags((token as Tokens.HTML).text).trim()
     case 'space':
     case 'hr':
     case 'def':
