@@ -2149,4 +2149,5 @@ export const zh: Record<TranslationKey, string> = {
   'cuaTool.action.get_browser_state': '读取浏览器页面',
   'cuaTool.action.page': '操作网页',
   'cuaTool.action.check_permissions': '检查系统权限',
+  'h5Auth.disabledError': 'H5 访问未启用。请先在本地桌面端开启 H5 访问。',
 }

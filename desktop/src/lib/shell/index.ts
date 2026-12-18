@@ -63,6 +63,10 @@ export function getServerUrl() {
   return invoke<string>('get_server_url')
 }
 
+export function getServerToken() {
+  return invoke<string>('get_server_token')
+}
+
 export function getAppMode() {
   return invoke<Omit<AppModeConfig, 'activeConfigDir' | 'systemConfigDir'>>('get_app_mode')
 }

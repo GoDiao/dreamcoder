@@ -233,7 +233,11 @@ export function AppShell() {
     return (
       <H5ConnectionView
         initialServerUrl={h5StartupError.serverUrl}
-        error={h5StartupError.message}
+        error={
+          h5StartupError.reason === 'h5-disabled'
+            ? t('h5Auth.disabledError')
+            : h5StartupError.message
+        }
         onConnected={() => setBootstrapNonce((value) => value + 1)}
       />
     )

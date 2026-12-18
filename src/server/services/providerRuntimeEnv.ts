@@ -187,9 +187,10 @@ export function buildProviderAuthEnv(
   provider: SavedProvider,
   presetDefaultEnv: Record<string, string>,
   needsProxy: boolean,
+  proxyToken?: string | null,
 ): Record<string, string> {
   if (needsProxy) {
-    return { ANTHROPIC_API_KEY: 'proxy-managed' }
+    return { ANTHROPIC_API_KEY: proxyToken || 'proxy-managed' }
   }
 
   const strategy = provider.authStrategy ?? getPresetAuthStrategy(provider.presetId)
@@ -223,7 +224,7 @@ export function getManagedEnvKeys(): string[] {
 
 export function buildProviderManagedEnv(
   provider: SavedProvider,
-  options?: { proxyPath?: string; serverPort?: number; modelId?: string },
+  options?: { proxyPath?: string; serverPort?: number; modelId?: string; proxyToken?: string | null },
 ): Record<string, string> {
   const apiFormat: ApiFormat = provider.apiFormat ?? 'anthropic'
   const needsProxy = apiFormat !== 'anthropic'
@@ -243,7 +244,7 @@ export function buildProviderManagedEnv(
   return {
     ...omitAuthEnv(presetDefaultEnv),
     ANTHROPIC_BASE_URL: baseUrl,
-    ...buildProviderAuthEnv(provider, presetDefaultEnv, needsProxy),
+    ...buildProviderAuthEnv(provider, presetDefaultEnv, needsProxy, options?.proxyToken),
     ANTHROPIC_MODEL: stripContextSuffix(selectedModel),
     ANTHROPIC_DEFAULT_HAIKU_MODEL: stripContextSuffix(fastModel),
     ANTHROPIC_SMALL_FAST_MODEL: stripContextSuffix(fastModel),

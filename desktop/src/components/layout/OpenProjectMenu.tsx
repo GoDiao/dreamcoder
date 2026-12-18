@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Button } from '../shared/ui/button'
 import { ButtonGroup } from '../shared/ui/button-group'
 import { Tooltip } from '../shared/Tooltip'
+import { AuthImage } from '../shared/AuthImage'
 import { useTranslation } from '../../i18n'
 import { useOpenTargetStore, type OpenTarget } from '../../stores/openTargetStore'
 
@@ -29,7 +30,7 @@ export function TargetIcon({ target, size = 18 }: { target: OpenTarget; size?: n
 
   if (target.iconUrl && !failed) {
     return (
-      <img
+      <AuthImage
         src={target.iconUrl}
         alt=""
         aria-hidden="true"

@@ -2147,6 +2147,7 @@ export const en = {
   'cuaTool.action.get_browser_state': 'read the browser page',
   'cuaTool.action.page': 'control a web page',
   'cuaTool.action.check_permissions': 'check system permissions',
+  'h5Auth.disabledError': 'H5 access is disabled. Enable H5 access from the local desktop app first.',
 } as const
 
 export type TranslationKey = keyof typeof en

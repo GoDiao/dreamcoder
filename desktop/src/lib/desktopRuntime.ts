@@ -1,4 +1,4 @@
-import { getServerUrl } from './shell'
+import { getServerToken, getServerUrl } from './shell'
 import { ELECTRON_BRIDGE_KEY } from './shell/electronBridge'
 import {
   api,
@@ -11,10 +11,11 @@ import {
 export const H5_SERVER_URL_STORAGE_KEY = 'dreamcoder-h5-server-url'
 export const H5_TOKEN_STORAGE_KEY = 'dreamcoder-h5-token'
 
-type H5ConnectionFailureReason =
+export type H5ConnectionFailureReason =
   | 'missing-token'
   | 'invalid-token'
   | 'verify-failed'
+  | 'h5-disabled'
   | 'unreachable'
 
 export type StoredH5Connection = {
@@ -116,9 +117,9 @@ export async function initializeDesktopServerUrl() {
   }
 
   try {
-    const serverUrl = await getServerUrl()
+    const [serverUrl, serverToken] = await Promise.all([getServerUrl(), getServerToken()])
     setBaseUrl(serverUrl)
-    setAuthToken(null)
+    setAuthToken(serverToken)
     await waitForHealth(serverUrl)
     return serverUrl
   } catch (error) {
@@ -142,28 +143,55 @@ async function initializeBrowserServerUrl(fallbackUrl: string) {
     configuredUrl ??
     stored.serverUrl ??
     fallbackUrl
-  const token = queryToken ?? stored.token
   const browserH5Runtime = requiresH5AuthForServerUrl(requestedUrl)
+  const matchingStoredToken =
+    stored.token && stored.serverUrl === requestedUrl
+      ? stored.token
+      : null
+  const token = queryToken ?? (browserH5Runtime ? stored.token : matchingStoredToken)
+  const useH5Auth = browserH5Runtime || Boolean(queryToken)
 
   setBaseUrl(requestedUrl)
-  setAuthToken(browserH5Runtime ? token : null)
-  if (browserH5Runtime) {
+  setAuthToken(useH5Auth ? token : null)
+  if (useH5Auth) {
     rememberStoredH5ServerUrl(requestedUrl)
   }
 
   try {
     await waitForHealth(requestedUrl)
   } catch (error) {
-    if (browserH5Runtime) {
+    if (useH5Auth) {
       clearStoredH5Token()
       throw normalizeBrowserH5Error(error, requestedUrl)
     }
     throw error
   }
 
-  if (!browserH5Runtime) {
-    await ensureBrowserApiAccessibleWithoutH5(requestedUrl)
-    return requestedUrl
+  if (!useH5Auth) {
+    const authStatus = await probeBrowserApiAccess(requestedUrl)
+    if (authStatus === 'open') {
+      if (!matchingStoredToken) {
+        return requestedUrl
+      }
+      setAuthToken(matchingStoredToken)
+      rememberStoredH5ServerUrl(requestedUrl)
+    } else if (authStatus === 'forbidden') {
+      throw new H5ConnectionRequiredError(
+        'H5 access is disabled. Enable H5 access from the local desktop app first.',
+        requestedUrl,
+        'h5-disabled',
+      )
+    } else {
+      if (!token) {
+        throw new H5ConnectionRequiredError(
+          'Enter your H5 token to continue.',
+          requestedUrl,
+          'missing-token',
+        )
+      }
+      setAuthToken(token)
+      rememberStoredH5ServerUrl(requestedUrl)
+    }
   }
 
   if (!token) {
@@ -232,17 +260,17 @@ async function verifyH5Access() {
   await api.post<{ ok: true }>('/api/h5-access/verify')
 }
 
-async function ensureBrowserApiAccessibleWithoutH5(serverUrl: string) {
+async function probeBrowserApiAccess(serverUrl: string): Promise<'open' | 'unauthorized' | 'forbidden'> {
   const response = await fetch(`${serverUrl}/api/status`, {
     cache: 'no-store',
   })
   if (response.status === 401) {
-    throw new H5ConnectionRequiredError(
-      'Enter your H5 token to continue.',
-      serverUrl,
-      'missing-token',
-    )
+    return 'unauthorized'
   }
+  if (response.status === 403) {
+    return 'forbidden'
+  }
+  return 'open'
 }
 
 function normalizeServerUrl(value: string | null | undefined) {
@@ -318,6 +346,13 @@ function normalizeBrowserH5Error(error: unknown, serverUrl: string) {
   const status = typeof error === 'object' && error !== null && 'status' in error
     ? (error as { status?: unknown }).status
     : undefined
+  if (status === 403) {
+    return new H5ConnectionRequiredError(
+      'H5 access is disabled. Enable H5 access from the local desktop app first.',
+      serverUrl,
+      'h5-disabled',
+    )
+  }
   const unauthorized = status === 401 || message.includes('401') || message.toLowerCase().includes('unauthorized')
   return new H5ConnectionRequiredError(
     unauthorized ? 'The saved H5 token is no longer valid.' : 'Unable to verify the H5 access token.',

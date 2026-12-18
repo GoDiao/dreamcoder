@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../shared/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '../shared/ui/toggle-group'
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '../shared/ui/code-block'
 import { LoadingBlock } from '../shared/LoadingBlock'
+import { AuthImage } from '../shared/AuthImage'
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer'
 import { PanelMessage } from '../workspace/PanelStates'
 import { SkillFileTree } from './SkillFileTree'
@@ -185,7 +186,7 @@ function SkillFileBody({ file, skillRoot, showPreview }: { file: SkillFile; skil
   if (file.state === 'image') {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
-        <img src={filesystemApi.fileUrl(`${skillRoot}/${file.path}`)} alt={file.path} className="max-h-full max-w-full object-contain" />
+        <AuthImage src={filesystemApi.fileUrl(`${skillRoot}/${file.path}`)} alt={file.path} className="max-h-full max-w-full object-contain" />
       </div>
     )
   }

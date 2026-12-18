@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { handleApiRequest } from './router.js'
 import { serverWebSocket, type ServerSocketData } from './ws/serverSocket.js'
 import { createTerminalSocketData } from './ws/terminalSocket.js'
@@ -14,7 +15,15 @@ import { ensurePersistentStorageUpgraded } from './services/persistentStorageMig
 import { handleStaticH5Request } from './staticH5.js'
 import { handleUiPageRequest, isUiPageRequest } from './uiPageHost.js'
 import { SESSION_ID_PATTERN } from './sessionId.js'
-import { classifyH5Request, isDesktopOnlyPath, isLocalNonBrowserRequest, shouldBlockDisabledH5Access, shouldRequireH5Token } from './h5AccessPolicy.js'
+import {
+  classifyH5Request,
+  isDesktopOnlyPath,
+  isLocalNonBrowserRequest,
+  resolveTrustedDesktopOrigins,
+  shouldBlockDisabledH5Access,
+  shouldRequireH5Token,
+  type H5RequestContext,
+} from './h5AccessPolicy.js'
 import { browserHostChannel, createBrowserHostSocketData } from './browserHost/hostChannel.js'
 import { BROWSER_HOST_PATH } from './browserHost/protocol.js'
 import { BROWSER_MCP_PATH } from './browserHost/names.js'
@@ -22,7 +31,7 @@ import { handleBrowserMcpRequest } from './browserHost/mcpEndpoint.js'
 import { getBrowserRuntime } from './browserHost/runtime.js'
 import { handleWebCloneRoute } from './browserHost/webClone.js'
 import { WEB_CLONE_BROWSER_PATH } from './browserHost/names.js'
-import { startBrowserHostTokenReader } from './browserHost/stdinToken.js'
+import { startLaunchTokenReader } from './browserHost/stdinToken.js'
 import { H5AccessService } from './services/h5AccessService.js'
 import { startModelsDevRefresh } from './services/modelsDev/modelsDevRefresh.js'
 import { setServerEndpoint } from './ws/sessionRuntime.js'
@@ -44,12 +53,13 @@ function resolveServerOptions() {
   const host = readArgValue('--host') || process.env.SERVER_HOST || '127.0.0.1'
   const cliPath = readArgValue('--cli-path')
   const authRequired = hasArgFlag('--auth-required')
+  const desktopAuth = hasArgFlag('--desktop-auth')
 
   if (cliPath) {
     process.env.CLAUDE_CLI_PATH = cliPath
   }
 
-  return { port, host, authRequired }
+  return { port, host, authRequired, desktopAuth }
 }
 
 const SERVER_OPTIONS = resolveServerOptions()
@@ -107,7 +117,7 @@ function desktopOnlyRejectedResponse(): Response {
 function isH5AccessControlRequest(
   req: Request,
   url: URL,
-  context: { clientAddress: string | null },
+  context: H5RequestContext,
 ): boolean {
   if (!url.pathname.startsWith('/api/h5-access')) {
     return false
@@ -132,7 +142,16 @@ function originFromUrl(value: string | null): string | null {
   }
 }
 
-export function startServer(port = PORT, host = HOST) {
+export type StartServerOptions = {
+  desktopAuth?: boolean
+  desktopToken?: string | null
+  stdinStream?: ReadableStream<Uint8Array> | null
+  onLaunchTokenError?: (error: unknown) => void
+}
+
+const LAUNCH_TOKEN_READ_TIMEOUT_MS = 2_000
+
+export function startServer(port = PORT, host = HOST, options?: StartServerOptions) {
   enableConfigs()
   diagnosticsService.installConsoleCapture()
   diagnosticsService.installProcessCapture()
@@ -145,9 +164,41 @@ export function startServer(port = PORT, host = HOST) {
   const forceAuth =
     SERVER_OPTIONS.authRequired ||
     process.env.SERVER_AUTH_REQUIRED === '1'
+  const requireDesktopToken = options?.desktopAuth ?? SERVER_OPTIONS.desktopAuth
+  let desktopToken: string | null = options?.desktopToken ?? null
+  const proxyToken: string | null = requireDesktopToken ? randomBytes(32).toString('hex') : null
+  const trustedDesktopOrigins = resolveTrustedDesktopOrigins()
+  ProviderService.setProxyToken(proxyToken)
   const h5AccessService = new H5AccessService()
 
+  const needStdinDesktopToken = requireDesktopToken && !desktopToken
+  const tokenStream = options?.stdinStream !== undefined
+    ? options.stdinStream
+    : (!process.stdin.isTTY && options?.desktopToken === undefined ? Bun.stdin.stream() : null)
+  const launchTokensReady = needStdinDesktopToken || tokenStream
+    ? startLaunchTokenReader(
+      browserHostChannel,
+      tokenStream,
+      (token) => {
+        desktopToken = token
+      },
+      {
+        timeoutMs: LAUNCH_TOKEN_READ_TIMEOUT_MS,
+        requireTokens: needStdinDesktopToken,
+      },
+    )
+    : Promise.resolve({ browserHostToken: null, desktopToken: null })
+
   let server: ReturnType<typeof Bun.serve<ServerSocketData>>
+
+  if (needStdinDesktopToken) {
+    void launchTokensReady.catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error(`[Server] Fatal startup error: ${message}`)
+      server?.stop(true)
+      options?.onLaunchTokenError?.(error)
+    })
+  }
 
   try {
     server = Bun.serve<ServerSocketData>({
@@ -156,15 +207,24 @@ export function startServer(port = PORT, host = HOST) {
       idleTimeout: 60,
 
       async fetch(req, server) {
+        if (requireDesktopToken && !desktopToken) {
+          await launchTokensReady.catch(() => undefined)
+        }
         await ensurePersistentStorageUpgraded()
         const url = new URL(req.url)
         const origin = req.headers.get('Origin')
         const clientAddress = server.requestIP(req)?.address ?? null
-        const h5RequestContext = { clientAddress }
+        const h5RequestContext: H5RequestContext = {
+          clientAddress,
+          trustedDesktopOrigins,
+          ...(requireDesktopToken ? { requireDesktopToken: true, desktopToken, proxyToken } : {}),
+        }
         const h5Settings = await h5AccessService.getSettings()
         const h5PublicOrigin = originFromUrl(h5Settings.publicBaseUrl)
         const cors = await resolveCors(origin, url.origin, {
           h5Enabled: h5Settings.enabled,
+          explicitAuthRequired: forceAuth,
+          trustedDesktopOrigins,
           isOriginAllowed: async (candidateOrigin) =>
             candidateOrigin === h5PublicOrigin ||
             await h5AccessService.isOriginAllowed(candidateOrigin),
@@ -415,8 +475,6 @@ export function startServer(port = PORT, host = HOST) {
 
   cronScheduler.start()
 
-  if (!process.stdin.isTTY) void startBrowserHostTokenReader(browserHostChannel, Bun.stdin.stream())
-
   void ensureDesktopCliLauncherInstalled().catch((error) => {
     console.error(
         '[desktop-cli-launcher] failed to install bundled launcher:',
@@ -459,6 +517,10 @@ process.on('exit', () => {
 })
 
 if (import.meta.main) {
-  startServer()
+  startServer(PORT, HOST, {
+    onLaunchTokenError: () => {
+      process.exit(1)
+    },
+  })
   void startModelsDevRefresh()
 }

@@ -1,6 +1,7 @@
 import { GitBranchIcon, Layers } from 'lucide-react'
 import { useState } from 'react'
 import { artifactThumbnailUrl } from '../../api/artifacts'
+import { AuthImage } from '../shared/AuthImage'
 import { CardButton } from '../shared/CardButton'
 import { artifactProjectName } from '../../lib/artifactProject'
 import { useTranslation } from '../../i18n'
@@ -32,7 +33,7 @@ export function ArtifactCard({ item, layout, onOpen }: { item: ArtifactListItem;
     >
       <span className={`flex items-center justify-center overflow-hidden bg-muted text-subtle-foreground ${layout === 'grid' ? 'h-28 w-full' : 'size-9 shrink-0 rounded-md'}`}>
         {item.id && item.thumbnailMtimeMs !== null && !thumbnailFailed ? (
-          <img
+          <AuthImage
             src={artifactThumbnailUrl(item.id, item.thumbnailMtimeMs)}
             alt=""
             loading="lazy"

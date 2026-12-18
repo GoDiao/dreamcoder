@@ -106,6 +106,9 @@ TARGET_FILE="${PROJECT_DIR}/src/app.js"
 
 AB="agent-browser --session ${SESSION_NAME}"
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/e2e-h5-auth.sh"
+WEB_URL="$(e2e_prepare_h5_url "${BASE_URL}" "${WEB_URL}")"
+
 ${AB} open "${WEB_URL}"
 ${AB} wait 2000
 ${AB} eval "localStorage.setItem('dreamcoder-locale', 'en'); location.reload();"

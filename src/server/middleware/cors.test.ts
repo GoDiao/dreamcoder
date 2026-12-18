@@ -18,8 +18,25 @@ describe('corsHeaders', () => {
 })
 
 describe('resolveCors', () => {
-  it('allows arbitrary origins when H5 token mode is inactive', async () => {
+  it('rejects arbitrary untrusted origins when H5 token mode is inactive', async () => {
     const result = await resolveCors('https://example.com', 'http://127.0.0.1:3456')
+
+    expect(result).toEqual({
+      allowed: false,
+      rejected: true,
+      headers: {
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Max-Age': '86400',
+        Vary: 'Origin',
+      },
+    })
+  })
+
+  it('allows origins when explicit deployment auth is active', async () => {
+    const result = await resolveCors('https://example.com', 'http://127.0.0.1:3456', {
+      explicitAuthRequired: true,
+    })
 
     expect(result).toEqual({
       allowed: true,
@@ -71,16 +88,25 @@ describe('resolveCors', () => {
     })
   })
 
-  it('keeps trusted local desktop origins allowed when H5 token mode is active', async () => {
-    for (const origin of ['dreamcoder://localhost', 'http://127.0.0.1:5179']) {
-      const result = await resolveCors(origin, 'http://192.168.0.20:3456', {
+  it('keeps trusted local desktop origins allowed and rejects arbitrary loopback origins when H5 token mode is active', async () => {
+    const desktopResult = await resolveCors('dreamcoder://localhost', 'http://192.168.0.20:3456', {
+      h5Enabled: true,
+      isOriginAllowed: async () => false,
+    })
+
+    expect(desktopResult.allowed).toBe(true)
+    expect(desktopResult.rejected).toBe(false)
+    expect(desktopResult.headers['Access-Control-Allow-Origin']).toBe('dreamcoder://localhost')
+
+    for (const untrustedOrigin of ['http://127.0.0.1:5179', 'http://localhost:8080', 'dreamcoder-project://localhost']) {
+      const result = await resolveCors(untrustedOrigin, 'http://192.168.0.20:3456', {
         h5Enabled: true,
         isOriginAllowed: async () => false,
       })
 
-      expect(result.allowed).toBe(true)
-      expect(result.rejected).toBe(false)
-      expect(result.headers['Access-Control-Allow-Origin']).toBe(origin)
+      expect(result.allowed).toBe(false)
+      expect(result.rejected).toBe(true)
+      expect(result.headers['Access-Control-Allow-Origin']).toBeUndefined()
     }
   })
 

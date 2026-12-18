@@ -141,6 +141,9 @@ echo "Using detail plugin: ${DETAIL_PLUGIN_NAME} (${DETAIL_PLUGIN_ID})"
 echo "Using enabled skill plugin: ${DETAIL_SKILL_PLUGIN_NAME} (${ENABLED_SKILL_PLUGIN_ID})"
 echo "Using MCP plugin: ${MCP_PLUGIN_NAME} (${MCP_PLUGIN_ID})"
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/e2e-h5-auth.sh"
+WEB_URL="$(e2e_prepare_h5_url "${API_URL}" "${WEB_URL}")"
+
 "${AB[@]}" open "${WEB_URL}"
 "${AB[@]}" wait --load networkidle
 wait_for_text "DreamCoder"

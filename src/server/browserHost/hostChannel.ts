@@ -1,5 +1,5 @@
-import { timingSafeEqual } from 'node:crypto'
 import type { ServerWebSocket } from 'bun'
+import { tokensEqual } from '../middleware/auth.js'
 import {
   BROWSER_COMMAND_TIMEOUT_MS,
   BROWSER_GRANT_DECISIONS,
@@ -239,13 +239,6 @@ function describeFailure(error: unknown): { code: string; message: string } {
   return { code, message: error instanceof Error ? error.message : String(error) }
 }
 
-function tokensMatch(expected: string | null, actual: string) {
-  if (expected === null) return false
-  const left = Buffer.from(expected)
-  const right = Buffer.from(actual)
-  return left.length === right.length && timingSafeEqual(left, right)
-}
-
 export class BrowserHostChannel {
   private token: string | null = null
   private socket: HostSocket | null = null
@@ -453,7 +446,7 @@ export class BrowserHostChannel {
     if (
       message.type !== 'hello' ||
       message.protocol !== BROWSER_HOST_PROTOCOL_VERSION ||
-      !tokensMatch(this.token, message.token)
+      !tokensEqual(this.token, message.token)
     ) {
       ws.close(BROWSER_HOST_CLOSE_UNAUTHORIZED, 'unauthorized')
       return
