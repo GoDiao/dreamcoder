@@ -326,7 +326,7 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
             key={requestId}
             ref={reason}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault()
                 deny()
               }

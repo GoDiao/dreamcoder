@@ -64,7 +64,6 @@ export type PerSessionState = {
   activeToolName: string | null
   activeThinkingId: string | null
   pendingPermission: {
-    agentId?: string
     requestId: string
     toolName: string
     toolUseId?: string
@@ -1847,7 +1846,6 @@ function pendingPermissionFromMirror(state: SessionState): PerSessionState['pend
   if (!request) return null
   return {
     requestId: request.requestId,
-    agentId: request.agentId,
     toolName: request.toolName,
     toolUseId: request.toolUseId,
     input: request.input,
