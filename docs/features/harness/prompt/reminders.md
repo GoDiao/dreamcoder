@@ -320,9 +320,10 @@
 
 ### T-INJ-20 缺失：长时间只调工具不说话时没有「向用户汇报进展」的提醒
 
+- 状态：已修复（#319）：连续 5 次响应没有可见文字时发一次 ZCode 那句提醒（139 字符）。按 `message.message.id` 把流式内容块归并为一次模型响应（与 T-INJ-04 同一计数方式），同一段静默只发一次；用户新发言、带文字的回复、`AskUserQuestion` 和 `ExitPlanMode` 都会结束这段静默。只对主会话生效，子 agent 不发。压缩摘要算作一次用户发言，压缩后重新计数，同一段静默可能再发一次（压缩后模型已看不到上一次）。
 - 类型：缺失
 - 严重程度：低
-- 体量：ZCode 正文 139 字符，连续 5 次响应没有可见文字时发，每段静默最多 3 次
+- 体量：正文是 ZCode 的 139 字符；ZCode 每段静默最多发 3 次，本 PR 连续 5 次响应没有可见文字后每段静默发一次
 - 现状：DreamCoder 附件全集中没有对应项。system 里有关于输出简洁的条文（T-SYS 范围），没有中途汇报的机制。
 - 场景：第三方模型连续 15 次请求只调工具，桌面端用户只看到工具卡片，不知道它在做什么（推断）。
 - 参考：ZCode「The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.」（`zcode:apps/zcode-cli/packages/core/src/runtime/helpers/runtime-reminders.ts:105-161`；注入 `zcode:apps/zcode-cli/packages/core/src/runtime/methods/turn-loop.ts:363-374`）。Codex 无对应。
@@ -482,6 +483,7 @@
 | `todo_reminder` | TodoWrite 模式 | 否（服务器启用 Task V2） | 481 | 不触发 |
 | `task_reminder` | Task V2，10/10 计数 | 是 | 517 + 列表 | T-INJ-04、14 |
 | `date_change` | 跨天 | 少见 | 165 | T-INJ-14 |
+| `silent_turn_reminder` | 主会话轮中连续 5 次响应没有可见文字，每段静默一次 | 是（长时间只调工具时） | 176 | T-INJ-20 |
 | `plan_mode` / `plan_mode_reentry` / `plan_mode_exit` | 桌面选 plan 模式 | 是（用户选择时） | 4,719 / 312 / 955 / 990 / 137 | T-INJ-09 |
 | `plan_file_reference` | 压缩后存在计划文件 | 偶发 | 189 + 计划 | 无问题 |
 | `invoked_skills` | 压缩后有已调用技能 | 偶发 | 146 + 技能全文（≤25K token） | 无问题（重启后丢失见 T-INJ-02） |
