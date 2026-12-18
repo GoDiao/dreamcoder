@@ -11,6 +11,12 @@ import { sessionService } from '../services/sessionService.js'
 import { createStreamState, translateCliOutput } from '../session/translate.js'
 import { sessionStateStore } from '../session/state/store.js'
 import type { ClientKind } from '../ws/protocol.js'
+import {
+  REJECT_MESSAGE,
+  REJECT_MESSAGE_WITH_REASON_PREFIX,
+  SUBAGENT_REJECT_MESSAGE,
+  SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX,
+} from '../../utils/rejectionMessages.js'
 import { SessionBrowserGrants } from '../browserHost/grants.js'
 import { setServerEndpoint } from '../ws/sessionRuntime.js'
 
@@ -136,12 +142,12 @@ describe('WebSocket permission replies', () => {
   })
 
   for (const [agentId, reason, expected] of [
-    [undefined, undefined, 'STOP what you are doing and wait for the user'],
-    [undefined, '  ', 'STOP what you are doing and wait for the user'],
-    [undefined, '  show the diff first  ', 'To tell you how to proceed, the user said:\nshow the diff first'],
-    ['worker', undefined, 'Try a different approach or report the limitation'],
-    ['worker', '  ', 'Try a different approach or report the limitation'],
-    ['worker', '  use Read  ', 'The user said:\nuse Read'],
+    [undefined, undefined, REJECT_MESSAGE],
+    [undefined, '  ', REJECT_MESSAGE],
+    [undefined, '  show the diff first  ', `${REJECT_MESSAGE_WITH_REASON_PREFIX}show the diff first`],
+    ['worker', undefined, SUBAGENT_REJECT_MESSAGE],
+    ['worker', '  ', SUBAGENT_REJECT_MESSAGE],
+    ['worker', '  use Read  ', `${SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX}use Read`],
   ] as const) {
     it(`sends the CLI rejection for ${agentId ?? 'main'} with feedback ${JSON.stringify(reason)}`, () => {
       const sessionId = crypto.randomUUID()
@@ -165,7 +171,7 @@ describe('WebSocket permission replies', () => {
           request_id: 'req',
           response: {
             behavior: 'deny',
-            message: expect.stringContaining(expected),
+            message: expected,
           },
         },
       })

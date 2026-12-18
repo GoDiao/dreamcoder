@@ -49,7 +49,6 @@ describe('Permission denial feedback', () => {
       fireEvent.change(input, { target: { value: '先看差异' } })
       fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
       expect(send).not.toHaveBeenCalled()
-      // Safari ends composition before the confirming Enter, which then reports keyCode 229.
       fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
       expect(send).not.toHaveBeenCalled()
       fireEvent.keyDown(input, { key: 'Enter' })
