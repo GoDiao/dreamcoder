@@ -1052,7 +1052,7 @@ describe('remote H5 auth and CORS integration', () => {
         stdin: new TextEncoder().encode('malformed-secret-token\n'),
         stdout: 'pipe',
         stderr: 'pipe',
-        env: { ...process.env, CLAUDE_CONFIG_DIR: tmpDir },
+        env: { ...process.env, DREAMCODER_CONFIG_DIR: tmpDir },
       },
     )
 
