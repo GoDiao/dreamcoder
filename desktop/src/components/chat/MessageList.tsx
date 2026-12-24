@@ -202,16 +202,8 @@ function CompactStatusDivider({ message, state }: { message?: CompactSummaryEven
 function GoalEventCard({ message }: { message: GoalEvent }) {
   const t = useTranslation()
   const [expanded, setExpanded] = useState(true)
-  const titleKey = (message.action === 'status'
-    ? 'chat.goalEvent.statusTitle'
-    : `chat.goalEvent.${message.action}`) as TranslationKey
+  const titleKey = `chat.goalEvent.${message.action === 'status' ? 'statusTitle' : message.action}` as TranslationKey
   const title = t(titleKey) === titleKey ? t('chat.goalEvent.message') : t(titleKey)
-  const reason = message.action === 'limit_reached' ? message.message : undefined
-  const body = message.objective
-    ? t('chat.goalEvent.objective', { value: message.objective })
-    : reason === undefined && message.message
-      ? message.message
-      : null
   const metaDetails = [
     message.status ? t('chat.goalEvent.statusValue', { value: message.status }) : null,
     message.budget ? t('chat.goalEvent.budget', { value: message.budget }) : null,
@@ -249,14 +241,15 @@ function GoalEventCard({ message }: { message: GoalEvent }) {
         {expanded ? (
           <div className="border-t border-border/55 px-3 py-2.5">
             <div className="space-y-1.5">
-              {body ? (
+              {message.objective ? (
                 <div className="line-clamp-2 rounded-md px-2 py-1 text-xs leading-5 text-muted-foreground">
-                  {body}
+                  {t('chat.goalEvent.objective', { value: message.objective })}
                 </div>
-              ) : null}
-              {reason ? (
+              ) : message.message ? (
                 <div className="whitespace-pre-wrap rounded-md px-2 py-1 text-xs leading-5 text-muted-foreground">
-                  {t('chat.goalEvent.limitReason', { value: reason })}
+                  {message.action === 'limit_reached'
+                    ? t('chat.goalEvent.limitReason', { value: message.message })
+                    : message.message}
                 </div>
               ) : null}
               {metaDetails.length > 0 && (

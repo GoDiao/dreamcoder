@@ -483,6 +483,23 @@ describe('MessageList nested tool calls', () => {
     expect(screen.getByText('Continuations: 10')).toBeTruthy()
   })
 
+  it('shows a goal event without an objective in full, with its line breaks', () => {
+    const message = 'Goal cleared: ship the release\nupdate the docs\nclose the milestone'
+    useChatStore.setState({
+      sessions: {
+        [ACTIVE_TAB]: makeSessionState({
+          messages: [{ id: 'goal-cleared', type: 'goal_event', action: 'cleared', message, timestamp: 1 }],
+        }),
+      },
+    })
+
+    render(<MessageList sessionId={ACTIVE_TAB} />)
+
+    const text = screen.getByText((_, element) => element?.textContent === message && element.children.length === 0)
+    expect(text.className).toContain('whitespace-pre-wrap')
+    expect(text.className).not.toContain('line-clamp')
+  })
+
   it('renders non-agent background progress inline in the transcript', () => {
     useChatStore.setState({
       sessions: {
