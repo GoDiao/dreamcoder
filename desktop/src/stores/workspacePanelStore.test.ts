@@ -131,7 +131,7 @@ describe('workspacePanelStore', () => {
     expect(kinds('session-a')).toEqual(['changes'])
   })
 
-  it('reuses the open tab of a list, file or page revision and adds every browser and terminal', () => {
+  it('reuses the open tab of a list, file or page and adds every browser and terminal', () => {
     const store = useWorkspacePanelStore.getState()
     const files = store.openTab('s', { kind: 'files' })
     const file = store.openTab('s', { kind: 'file', path: 'src/a.ts' })
@@ -140,7 +140,16 @@ describe('workspacePanelStore', () => {
     expect(store.openTab('s', { kind: 'files' })).toBe(files)
     expect(store.openTab('s', { kind: 'file', path: 'src/a.ts' })).toBe(file)
     expect(store.openTab('s', { kind: 'uiPage', pageId: 'p1', revision: 1, title: 'Plan' })).toBe(page)
-    expect(store.openTab('s', { kind: 'uiPage', pageId: 'p1', revision: 2, title: 'Plan' })).not.toBe(page)
+    expect(store.openTab('s', { kind: 'uiPage', pageId: 'p1', revision: 2, title: 'Plan v2' })).toBe(page)
+    expect(panel('s')?.tabs.find((tab) => tab.id === page)).toEqual({
+      id: page,
+      kind: 'uiPage',
+      pageId: 'p1',
+      revision: 2,
+      title: 'Plan v2',
+    })
+    const otherPage = store.openTab('s', { kind: 'uiPage', pageId: 'p2', revision: 1, title: 'Notes' })
+    expect(otherPage).not.toBe(page)
     store.openTab('s', { kind: 'browser', url: 'https://a.test/' })
     store.openTab('s', { kind: 'browser', url: 'https://a.test/' })
     store.openTab('s', { kind: 'terminal' })
