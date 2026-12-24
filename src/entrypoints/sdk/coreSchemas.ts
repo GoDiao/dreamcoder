@@ -1824,6 +1824,16 @@ export const SDKArtifactWrittenMessageSchema = lazySchema(() =>
   }),
 )
 
+export const SDKWorkspaceChangedMessageSchema = lazySchema(() =>
+  z.object({
+    type: z.literal('system'),
+    subtype: z.literal('workspace_changed'),
+    cwd: z.string(),
+    uuid: UUIDPlaceholder(),
+    session_id: z.string(),
+  }),
+)
+
 export const SDKTaskProgressMessageSchema = lazySchema(() =>
   z.object({
     type: z.literal('system'),
@@ -1909,6 +1919,7 @@ export const SDKMessageSchema = lazySchema(() =>
     SDKTaskProgressMessageSchema(),
     SDKArtifactWrittenMessageSchema(),
     SDKSessionStateChangedMessageSchema(),
+    SDKWorkspaceChangedMessageSchema(),
     SDKFilesPersistedEventSchema(),
     SDKToolUseSummaryMessageSchema(),
     SDKRateLimitEventSchema(),

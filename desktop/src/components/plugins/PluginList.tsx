@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { LoadingBlock } from '../shared/LoadingBlock'
 import { usePluginStore } from '../../stores/pluginStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { useSessionField } from '../../stores/chatStore'
 import { useTranslation } from '../../i18n'
 import { useUIStore } from '../../stores/uiStore'
 import { Button } from '../shared/ui/button'
@@ -29,7 +30,8 @@ export function PluginList() {
   const addToast = useUIStore((s) => s.addToast)
   const t = useTranslation()
   const activeSession = sessions.find((session) => session.id === activeSessionId)
-  const currentWorkDir = activeSession?.workDir || undefined
+  const workspaceWorkDir = useSessionField(activeSessionId, 'mirror')?.workspace.workDir
+  const currentWorkDir = workspaceWorkDir || activeSession?.workDir || undefined
 
   useEffect(() => {
     void fetchPlugins(currentWorkDir)

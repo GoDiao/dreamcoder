@@ -65,9 +65,6 @@ function initSlashCommands(cliMsg: any): SessionSlashCommand[] | null {
 
 function initEvents(cliMsg: any): SessionStateEvent[] {
   const events: SessionStateEvent[] = []
-  if (typeof cliMsg.cwd === 'string' && cliMsg.cwd.trim()) {
-    events.push({ type: 'workspace_reported', workspace: { workDir: cliMsg.cwd, workDirExists: true } })
-  }
   const commands = initSlashCommands(cliMsg)
   if (commands) events.push({ type: 'slash_commands_reported', commands })
   if (typeof cliMsg.model === 'string' || cliMsg.model === null) {
@@ -77,6 +74,11 @@ function initEvents(cliMsg: any): SessionStateEvent[] {
     events.push({ type: 'permission_effective_reported', mode: cliMsg.permissionMode })
   }
   return events
+}
+
+function workspaceEvents(cliMsg: any): SessionStateEvent[] {
+  if (typeof cliMsg.cwd !== 'string' || !cliMsg.cwd.trim()) return []
+  return [{ type: 'workspace_reported', workspace: { workDir: cliMsg.cwd, workDirExists: true } }]
 }
 
 function hasTextBlock(content: unknown[]): boolean {
@@ -411,6 +413,10 @@ function translateMessages(
       if (subtype === 'api_retry') {
         const apiRetryMessage = toApiRetryServerMessage(cliMsg)
         return apiRetryMessage ? [apiRetryMessage] : []
+      }
+      if (subtype === 'workspace_changed') {
+        events.push(...workspaceEvents(cliMsg))
+        return []
       }
       if (subtype === 'init') {
         events.push(...initEvents(cliMsg))

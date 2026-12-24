@@ -7,6 +7,7 @@ import type { ServerMessage } from '../ws/protocol.js'
 import {
   __resetWebSocketHandlerStateForTests,
   getSessionState,
+  handleRawCliMessage,
   handleWebSocket,
   translateCliMessage,
   type WebSocketData,
@@ -67,7 +68,7 @@ describe('output pipeline', () => {
     source.callbacks[0]!({ type: 'system', subtype: 'init', cwd: '/repo', model: 'model-a', slash_commands: ['review'] })
 
     expect(broadcasts).toEqual([])
-    expect(events).toContainEqual({ type: 'workspace_reported', workspace: { workDir: '/repo', workDirExists: true } })
+    expect(events.some((event) => event.type === 'workspace_reported')).toBe(false)
     expect(events).toContainEqual({ type: 'runtime_effective_reported', modelId: 'model-a' })
     expect(events).toContainEqual({ type: 'slash_commands_reported', commands: [{ name: 'review', description: '' }] })
   })
@@ -362,5 +363,70 @@ describe('session state in the WebSocket handler', () => {
     runTimers()
 
     expect(stopSession).toHaveBeenCalledWith(sessionId, 1)
+  })
+})
+
+describe('worktree working directory reports', () => {
+  function worktreePipeline() {
+    const store = new SessionStateStore()
+    const source = fakeSource()
+    const broadcasts: ServerMessage[] = []
+    const pipeline = new OutputPipeline('s1', source, {
+      broadcast: (_id, message) => broadcasts.push(message),
+      apply: (id, event) => {
+        store.apply(id, event)
+      },
+    })
+    pipeline.attach(1)
+    pipeline.gate = undefined
+    store.apply('s1', { type: 'workspace_reported', workspace: { workDir: '/repo', workDirExists: true } })
+    return { store, broadcasts, emit: source.callbacks[0]! }
+  }
+
+  it('moves the session into the worktree and back to the original directory', () => {
+    const { store, broadcasts, emit } = worktreePipeline()
+
+    expect(store.get('s1').workspace.workDir).toBe('/repo')
+    const beforeChange = broadcasts.length
+
+    emit({ type: 'system', subtype: 'workspace_changed', cwd: '/repo/.claude/worktrees/try' })
+    expect(store.get('s1').workspace.workDir).toBe('/repo/.claude/worktrees/try')
+    expect(store.get('s1').workspace.workDirExists).toBe(true)
+    expect(broadcasts).toHaveLength(beforeChange)
+
+    emit({ type: 'system', subtype: 'workspace_changed', cwd: '/repo' })
+    expect(store.get('s1').workspace.workDir).toBe('/repo')
+  })
+
+  it('ignores a report without a directory and follows the next one that has it', () => {
+    const { store, emit } = worktreePipeline()
+
+    emit({ type: 'system', subtype: 'workspace_changed' })
+    emit({ type: 'system', subtype: 'workspace_changed', cwd: '   ' })
+
+    expect(store.get('s1').workspace.workDir).toBe('/repo')
+
+    emit({ type: 'system', subtype: 'workspace_changed', cwd: '/repo/.claude/worktrees/try' })
+
+    expect(store.get('s1').workspace.workDir).toBe('/repo/.claude/worktrees/try')
+  })
+
+  it('leaves the launch directory and session metadata alone when the CLI reports a new workspace', () => {
+    const sessionId = `worktree-session-${crypto.randomUUID()}`
+    const sessions = (conversationService as any).sessions as Map<string, { workDir: string }>
+    sessions.set(sessionId, { workDir: '/repo' })
+    const append = spyOn(sessionService, 'appendSessionMetadata').mockResolvedValue(undefined)
+
+    try {
+      translateCliMessage({ type: 'system', subtype: 'workspace_changed', cwd: '/repo/.claude/worktrees/try' }, sessionId)
+      translateCliMessage({ type: 'system', subtype: 'init', cwd: '/repo/desktop' }, sessionId)
+
+      expect(getSessionState(sessionId)?.workspace.workDir).toBe('/repo/.claude/worktrees/try')
+      expect(conversationService.getSessionWorkDir(sessionId)).toBe('/repo')
+      expect(append).not.toHaveBeenCalled()
+    } finally {
+      sessions.delete(sessionId)
+      append.mockRestore()
+    }
   })
 })

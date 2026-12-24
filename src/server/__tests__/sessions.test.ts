@@ -17,7 +17,7 @@ import { sanitizePath } from '../../utils/sessionStoragePortable.js'
 import { clearInstalledPluginsCache } from '../../utils/plugins/installedPluginsManager.js'
 import { clearPluginCache } from '../../utils/plugins/pluginLoader.js'
 import { resetSettingsCache } from '../../utils/settings/settingsCache.js'
-import { updateSessionSlashCommands } from '../ws/handler.js'
+import { translateCliMessage, updateSessionSlashCommands } from '../ws/handler.js'
 
 // The test run's own config directory (see testPreload.ts), restored after each test.
 const configDirAtLoad = process.env.DREAMCODER_CONFIG_DIR
@@ -3081,6 +3081,29 @@ describe('Sessions API', () => {
     expect(await res.json()).toMatchObject({
       error: 'FORBIDDEN',
     })
+  })
+
+  it('GET /api/sessions/:id/workspace endpoints follow the worktree reported by workspace_changed', async () => {
+    const workDir = await createWorkspaceApiGitRepo(tmpDir)
+    const worktreeDir = path.join(workDir, '.claude', 'worktrees', 'try')
+    await fs.mkdir(worktreeDir, { recursive: true })
+    const { sessionId } = await service.createSession(workDir)
+
+    translateCliMessage({ type: 'system', subtype: 'workspace_changed', cwd: worktreeDir }, sessionId)
+
+    const statusRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/workspace/status`)
+    expect(statusRes.status).toBe(200)
+    const statusBody = await statusRes.json() as { state: string; workDir: string; isGitRepo: boolean }
+    expect(statusBody.workDir).toBe(await fs.realpath(worktreeDir))
+    expect(statusBody.isGitRepo).toBe(true)
+
+    const gitInfoRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/git-info`)
+    expect(gitInfoRes.status).toBe(200)
+    expect((await gitInfoRes.json() as { workDir: string }).workDir).toBe(worktreeDir)
+
+    const inspectionRes = await fetch(`${baseUrl}/api/sessions/${sessionId}/inspection`)
+    expect(inspectionRes.status).toBe(200)
+    expect((await inspectionRes.json() as { status: { workDir: string } }).status.workDir).toBe(worktreeDir)
   })
 
   it('GET /api/sessions/:id/workspace/status should 404 for unknown sessions', async () => {

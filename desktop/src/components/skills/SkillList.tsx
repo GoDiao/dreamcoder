@@ -4,6 +4,7 @@ import { LoadingBlock } from '../shared/LoadingBlock'
 import { ChevronRight, FileText, Plus } from 'lucide-react'
 import { useSkillStore } from '../../stores/skillStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { useSessionField } from '../../stores/chatStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useTranslation } from '../../i18n'
 import { SearchField } from '../shared/SearchField'
@@ -24,7 +25,8 @@ export function SkillList({ query, onQueryChange }: SkillListProps) {
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
   const t = useTranslation()
   const activeSession = sessions.find((session) => session.id === activeSessionId)
-  const currentWorkDir = activeSession?.workDir || undefined
+  const workspaceWorkDir = useSessionField(activeSessionId, 'mirror')?.workspace.workDir
+  const currentWorkDir = workspaceWorkDir || activeSession?.workDir || undefined
   const projectName = currentWorkDir?.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || null
   const normalizedSearchQuery = query.trim().toLocaleLowerCase()
 

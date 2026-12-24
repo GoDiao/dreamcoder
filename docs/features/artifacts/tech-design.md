@@ -143,7 +143,7 @@ type ArtifactManifest = {
 **「当前工作目录」按 Agent 实际干活的位置算**：
 - 会话里的 Agent 工具要求隔离到 worktree 时，子 Agent 在 worktree 里干活（`src/tools/AgentTool/AgentTool.tsx:99`），它的工作目录是那个 worktree，不是父会话的目录。
 - Agent 工具的 `cwd` 参数可以把子 Agent 派到任意目录（`AgentTool.tsx:100`），它的工作目录就是那个目录。
-- EnterWorktree 让会话中途切进 worktree（`src/tools/EnterWorktreeTool/EnterWorktreeTool.ts:94-96`：`chdir`、`setCwd`、`setOriginalCwd`），ExitWorktree 切回（`ExitWorktreeTool.ts:129`）。CLI 每一轮都发一次初始化消息（`src/QueryEngine.ts:542`），其中的 `cwd` 取 `getCwd()`（`src/utils/messages/systemInit.ts:60`），会跟着 Bash 的 `cd` 变；sidecar 收到后报告工作目录（`translate.ts:480-481`），但不能用它判断工作根。工作根只在 CLI 里取，见「只读规则」。
+- EnterWorktree 让会话中途切进 worktree（`src/tools/EnterWorktreeTool/EnterWorktreeTool.ts:94-96`：`chdir`、`setCwd`、`setOriginalCwd`），ExitWorktree 切回（`ExitWorktreeTool.ts:129`）。CLI 每一轮都发一次初始化消息（`src/QueryEngine.ts:542`），其中的 `cwd` 取 `getCwd()`（`src/utils/messages/systemInit.ts:60`），会跟着 Bash 的 `cd` 变；sidecar 不再从 `init` 报告工作目录，只在收到 EnterWorktree/ExitWorktree 的 `workspace_changed` 时更新当前工作区（`translate.ts:417`），但也不能用它判断工作根。工作根只在 CLI 里取，见「只读规则」。
 - 桌面端新建的 worktree 会话从一开始就在 worktree 里。团队配置里有可选的 `worktreePath` 字段（`teamHelpers.ts:84`）和销毁逻辑（`teamHelpers.ts:532`），但创建成员 worktree 的代码不在 main 上 [假设]。
 - **sidecar 的已知工作目录**只有三个来源，不单独追踪 EnterWorktree 和 `cwd` 参数：会话记录里的工作目录；各项目的 `git worktree list`（解析已有，`repositoryLaunchService.ts:370`），覆盖被保留下来的子 Agent worktree 和团队成员的 worktree；「产物写入」事件里出现过的 `dc_artifacts/` 所在目录（持久化），覆盖中途切进的 worktree 和子 Agent 被派去的目录。
 `artifacts` 技能一律写相对当前工作目录的 `dc_artifacts/`。

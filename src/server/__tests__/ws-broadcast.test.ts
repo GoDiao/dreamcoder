@@ -309,6 +309,34 @@ describe('WebSocket restarts wait for the turn to end', () => {
     await waitFor(() => startSession.mock.calls.length === 1)
     expect(startSession.mock.calls[0]?.[3]).toEqual(expect.objectContaining({ permissionMode: 'bypassPermissions' }))
   })
+
+  it('restarts the CLI from the session directory after a worktree change', async () => {
+    const sessionId = `worktree-restart-${crypto.randomUUID()}`
+    const cli = fakeCli()
+    sessionStateStore.apply(sessionId, { type: 'permission_effective_reported', mode: 'default' })
+    spyOn(sessionService, 'appendSessionPermissionMode').mockResolvedValue()
+    const stopSession = spyOn(conversationService, 'stopSession').mockImplementation(() => {})
+    const startSession = spyOn(conversationService, 'startSession').mockResolvedValue(undefined as any)
+    const getSessionWorkDir = spyOn(conversationService, 'getSessionWorkDir').mockReturnValue('/repo')
+    const appendMetadata = spyOn(sessionService, 'appendSessionMetadata').mockResolvedValue()
+    const desktop = makeClientSocket(sessionId)
+    handleWebSocket.open(desktop)
+    sessionStateStore.apply(sessionId, { type: 'turn_started', at: 1 })
+
+    cli.emit({ type: 'system', subtype: 'workspace_changed', cwd: '/repo/.claude/worktrees/try' })
+    expect(getSessionState(sessionId)?.workspace.workDir).toBe('/repo/.claude/worktrees/try')
+    expect(getSessionWorkDir).toHaveBeenCalledWith(sessionId)
+    expect(conversationService.getSessionWorkDir(sessionId)).toBe('/repo')
+    expect(appendMetadata).not.toHaveBeenCalled()
+
+    handleWebSocket.message(desktop, JSON.stringify({ type: 'set_permission_mode', mode: 'bypassPermissions' }))
+    cli.emit({ type: 'result', usage: { input_tokens: 0, output_tokens: 0 } })
+    await waitFor(() => startSession.mock.calls.length === 1)
+
+    expect(stopSession).toHaveBeenCalled()
+    expect(startSession.mock.calls[0]?.[1]).toBe('/repo')
+    expect(appendMetadata).not.toHaveBeenCalled()
+  })
 })
 
 describe('WebSocket queued restarts are dropped when the change is undone', () => {

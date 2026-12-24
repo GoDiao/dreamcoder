@@ -205,11 +205,12 @@ export function ChatInput({ sessionId, variant = 'default', compact = false, pri
   const isMemberSession = !!memberInfo
   const designStart = isMemberSession ? undefined : sessionDesignStart
   const isActive = chatState !== 'idle'
+  const workspaceWorkDir = useSessionField(sessionId, 'mirror')?.workspace.workDir
   const isWorkspaceMissing = activeSession?.workDirExists === false
   const hasWorkspaceReferences = !isMemberSession && workspaceReferences.length > 0
   const fullComposer = primary && !isMemberSession
   const isHeroComposer = variant === 'hero' && fullComposer && !compact
-  const resolvedWorkDir = activeSession?.workDir || gitInfo?.workDir || undefined
+  const resolvedWorkDir = workspaceWorkDir || activeSession?.workDir || gitInfo?.workDir || undefined
   const showLaunchControls = fullComposer && messageCount === 0
   const useCompactControls = compact || isMobileComposer
   const activeLaunchWorkDir = showLaunchControls ? (launchWorkDir || resolvedWorkDir || '') : (resolvedWorkDir || '')
@@ -364,7 +365,7 @@ export function ChatInput({ sessionId, variant = 'default', compact = false, pri
 
   useEffect(() => {
     if (!showLaunchControls) return
-    const nextWorkDir = activeSession?.workDir || gitInfo?.workDir || ''
+    const nextWorkDir = workspaceWorkDir || activeSession?.workDir || gitInfo?.workDir || ''
     setLaunchWorkDir((current) => {
       if (current === nextWorkDir) return current
       setLaunchBranch(null)
@@ -372,7 +373,7 @@ export function ChatInput({ sessionId, variant = 'default', compact = false, pri
       setLaunchReady(!nextWorkDir)
       return nextWorkDir
     })
-  }, [activeSession?.workDir, sessionId, gitInfo?.workDir, showLaunchControls])
+  }, [workspaceWorkDir, activeSession?.workDir, sessionId, gitInfo?.workDir, showLaunchControls])
 
 
 
