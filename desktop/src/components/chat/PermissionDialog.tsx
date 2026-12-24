@@ -3,7 +3,7 @@ import { CardTitle } from '../shared/ui/card'
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '../shared/ui/code-block'
 import { CodeViewer } from './CodeViewer'
 import { getToolIcon } from './toolIcons'
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useChatStore } from '../../stores/chatStore'
 import { boardForProject, useKanbanStore } from '../../stores/kanbanStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -203,9 +203,13 @@ function resolutionLabelKey(resolution: PermissionResolution | undefined): Trans
 }
 
 export function PermissionDialog({ sessionId, requestId, toolName, input, description, alwaysAsks, resolution }: Props) {
-  const reason = useRef<HTMLInputElement>(null)
+  const reason = useChatStore((s) => {
+    const pending = s.sessions[sessionId]?.pendingPermission
+    return pending?.requestId === requestId ? pending.denialDraft ?? '' : ''
+  })
+  const setDenialDraft = useChatStore((s) => s.setDenialDraft)
   const respondToPermission = useChatStore((s) => s.respondToPermission)
-  const deny = () => respondToPermission(sessionId, requestId, false, { reason: reason.current?.value })
+  const deny = () => respondToPermission(sessionId, requestId, false, { reason })
   const isPending = useChatStore((s) =>
     s.sessions[sessionId]?.pendingPermission?.requestId === requestId,
   )
@@ -324,7 +328,8 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <Input
             key={requestId}
-            ref={reason}
+            value={reason}
+            onChange={(event) => setDenialDraft(sessionId, requestId, event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault()

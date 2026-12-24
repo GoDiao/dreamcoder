@@ -11,6 +11,35 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useTabStore } from '../../stores/tabStore'
 
 describe('Permission denial feedback', () => {
+  it.each(['scroll out of view', 'switch sessions'])('keeps the pending reason across %s', (action) => {
+    const { sessions } = useChatStore.getState()
+    const send = vi.spyOn(wsManager, 'send').mockImplementation(() => {})
+    const dialog = (id: string) => <PermissionDialog key={id} sessionId={id} requestId="req" toolName="Read" input={{}} alwaysAsks />
+    try {
+      const pending = { messages: [], pendingPermission: { requestId: 'req' } }
+      useChatStore.setState({ sessions: { first: pending, second: { ...pending } } as never })
+      const view = render(dialog('first'))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'show the diff' } })
+      if (action === 'switch sessions') {
+        view.rerender(dialog('second'))
+        expect(screen.getByRole('textbox')).toHaveValue('')
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'other reason' } })
+      } else {
+        view.rerender(<></>)
+      }
+      view.rerender(dialog('first'))
+      expect(screen.getByRole('textbox')).toHaveValue('show the diff')
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+      expect(send).toHaveBeenCalledWith('first', {
+        type: 'permission_response', requestId: 'req', allowed: false, reason: 'show the diff',
+      })
+      expect(useChatStore.getState().sessions.first?.pendingPermission).toBeNull()
+    } finally {
+      send.mockRestore()
+      useChatStore.setState({ sessions })
+    }
+  })
+
   for (const locale of ['en', 'zh'] as const) {
     it(`sends feedback only on denial in ${locale}`, () => {
       const settings = useSettingsStore.getState()
