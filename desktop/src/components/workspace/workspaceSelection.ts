@@ -1,50 +1,7 @@
-import { getSelectionAnchor, readComposedSelection } from '../../lib/selectionPopover'
+import { getSelectionAnchor, readComposedRange } from '../../lib/selectionPopover'
 
 export type WorkspaceTextSelection = { text: string; startLine?: number; endLine?: number }
 export type WorkspaceQuoteSelection = WorkspaceTextSelection & ReturnType<typeof getSelectionAnchor>
-
-function composedContains(root: Node, node: Node | null): boolean {
-  let current = node
-  while (current) {
-    if (current === root || root.contains(current)) return true
-    const tree = current.getRootNode()
-    current = tree instanceof ShadowRoot ? tree.host : null
-  }
-  return false
-}
-
-function readWorkspaceRange(root: HTMLElement): Range | null {
-  const { shadows, selection } = readComposedSelection(root)
-  if (!selection || selection.isCollapsed) return null
-  const composed = selection as Selection & { getComposedRanges?: (...roots: Array<ShadowRoot | { shadowRoots: ShadowRoot[] }>) => StaticRange[] }
-  let staticRange: StaticRange | undefined
-  if (composed.getComposedRanges) {
-    try {
-      staticRange = composed.getComposedRanges({ shadowRoots: shadows })[0]
-    } catch (error) {
-      if (!(error instanceof TypeError)) throw error
-      staticRange = composed.getComposedRanges(...shadows)[0]
-    }
-  }
-  let range: Range
-  if (staticRange) {
-    range = document.createRange()
-    range.setStart(staticRange.startContainer, staticRange.startOffset)
-    range.setEnd(staticRange.endContainer, staticRange.endOffset)
-  } else if (selection.rangeCount && composedContains(root, selection.getRangeAt(0).startContainer) && composedContains(root, selection.getRangeAt(0).endContainer)) {
-    range = selection.getRangeAt(0)
-  } else if (selection.anchorNode && selection.focusNode && composedContains(root, selection.anchorNode) && composedContains(root, selection.focusNode)) {
-    range = document.createRange()
-    range.setStart(selection.anchorNode, selection.anchorOffset)
-    range.setEnd(selection.focusNode, selection.focusOffset)
-    if (range.collapsed) {
-      range.setStart(selection.focusNode, selection.focusOffset)
-      range.setEnd(selection.anchorNode, selection.anchorOffset)
-    }
-  } else if (selection.rangeCount) range = selection.getRangeAt(0)
-  else return null
-  return !range.collapsed && composedContains(root, range.startContainer) && composedContains(root, range.endContainer) ? range : null
-}
 
 function readWorkspaceText(range: Range): WorkspaceTextSelection | null {
   const element = (node: Node) => node instanceof Element ? node : node.parentElement
@@ -85,7 +42,7 @@ export function getTextSelectionFromContainer(
 ): WorkspaceQuoteSelection | null {
   if (!root) return null
 
-  const range = readWorkspaceRange(root)
+  const range = readComposedRange(root)
   if (!range) return null
   const selected = readWorkspaceText(range)
   if (!selected) return null
