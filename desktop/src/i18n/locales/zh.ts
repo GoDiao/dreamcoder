@@ -1613,6 +1613,7 @@ export const zh: Record<TranslationKey, string> = {
   'permission.withdrawn': '已撤销',
   'permission.allow': '允许',
   'permission.allowForSession': '本次会话允许',
+  'permission.denyReason': '拒绝原因（可选，将发送给模型）',
   'permission.deny': '拒绝',
   'browserGrant.title': '允许 Agent 操作这个网站吗？',
   'browserGrant.allowOnce': '本次允许',

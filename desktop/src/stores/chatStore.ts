@@ -65,6 +65,7 @@ export type PerSessionState = {
   activeToolName: string | null
   activeThinkingId: string | null
   pendingPermission: {
+    denialDraft?: string
     requestId: string
     toolName: string
     toolUseId?: string
@@ -128,12 +129,14 @@ type ChatStore = {
     attachments?: AttachmentRef[],
     options?: { displayContent?: string; displayAttachments?: Array<AttachmentRef | UIAttachment>; title?: string },
   ) => void
+  setDenialDraft: (sessionId: string, requestId: string, value: string) => void
   respondToPermission: (
     sessionId: string,
     requestId: string,
     allowed: boolean,
     options?: {
       rule?: string
+      reason?: string
       updatedInput?: Record<string, unknown>
     },
   ) => void
@@ -1019,11 +1022,26 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     wsManager.send(sessionId, { type: 'send_queued_now' })
   },
 
+  setDenialDraft: (sessionId, requestId, value) => {
+    set((state) => {
+      const session = state.sessions[sessionId]
+      const pending = session?.pendingPermission
+      if (!pending || pending.requestId !== requestId) return state
+      return {
+        sessions: {
+          ...state.sessions,
+          [sessionId]: { ...session, pendingPermission: { ...pending, denialDraft: value } },
+        },
+      }
+    })
+  },
+
   respondToPermission: (sessionId, requestId, allowed, options) => {
     wsManager.send(sessionId, {
       type: 'permission_response',
       requestId,
       allowed,
+      ...(options?.reason ? { reason: options.reason } : {}),
       ...(options?.rule ? { rule: options.rule } : {}),
       ...(options?.updatedInput ? { updatedInput: options.updatedInput } : {}),
     })
@@ -1847,10 +1865,11 @@ function buildModelContent(content: string, attachments?: AttachmentRef[]): stri
   return `${prefix} ${trimmed || 'Please analyze the attached files.'}`.trim()
 }
 
-function pendingPermissionFromMirror(state: SessionState): PerSessionState['pendingPermission'] {
+function pendingPermissionFromMirror(state: SessionState, previous: PerSessionState['pendingPermission']): PerSessionState['pendingPermission'] {
   const request = state.pendingPermissions[0]
   if (!request) return null
   return {
+    ...(previous?.requestId === request.requestId && previous.denialDraft ? { denialDraft: previous.denialDraft } : {}),
     requestId: request.requestId,
     toolName: request.toolName,
     toolUseId: request.toolUseId,
@@ -1940,7 +1959,7 @@ function applyMirror(sessionId: string, next: SessionState): void {
           messages,
           streamingText,
           permissionMode: displayedPermissionMode(next),
-          pendingPermission: pendingPermissionFromMirror(next),
+          pendingPermission: pendingPermissionFromMirror(next, current.pendingPermission),
           chatState: chatStateFromMirror(next),
           ...(nextVerb ? { statusVerb: nextVerb } : previousVerb ? { statusVerb: '' } : {}),
           ...(!isRunning ? { activeThinkingId: null, apiRetry: null, statusVerb: nextVerb } : {}),

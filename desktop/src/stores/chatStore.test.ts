@@ -3508,6 +3508,16 @@ describe('chatStore permission requests shared across clients', () => {
     sendPatch(2, { pendingPermissions: [request], turn: { phase: 'awaiting_permission', startedAt: 1, activity: 'tool' } })
   }
 
+  it('keeps a draft through reconnect but drops it on withdrawal, even if the ID is reused', () => {
+    openRequest()
+    useChatStore.getState().setDenialDraft(TEST_SESSION_ID, request.requestId, 'wait')
+    sendSnapshot(mirrorState({ version: 2, pendingPermissions: [request], turn: { phase: 'awaiting_permission', startedAt: 1 } }))
+    expect(session().pendingPermission?.denialDraft).toBe('wait')
+    sendPatch(3, { pendingPermissions: [] })
+    sendPatch(4, { pendingPermissions: [request] })
+    expect(session().pendingPermission?.denialDraft).toBeUndefined()
+  })
+
   it('shows an open request once, also after a reconnect snapshot', () => {
     openRequest()
     sendSnapshot(mirrorState({ version: 2, pendingPermissions: [request], turn: { phase: 'awaiting_permission', startedAt: 1 } }))

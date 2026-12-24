@@ -50,6 +50,7 @@ function toPendingPermission(cliMsg: any): PendingPermission {
   const request = cliMsg.request ?? {}
   return {
     requestId: cliMsg.request_id,
+    ...(typeof request.agent_id === 'string' && request.agent_id ? { agentId: request.agent_id } : {}),
     toolName: typeof request.tool_name === 'string' && request.tool_name ? request.tool_name : 'Unknown',
     ...(typeof request.tool_use_id === 'string' && request.tool_use_id.trim() ? { toolUseId: request.tool_use_id } : {}),
     input: request.input && typeof request.input === 'object' ? request.input : {},

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { beforeEach, vi, describe, expect, it } from 'vitest'
+import { wsManager } from '../../api/websocket'
+import { fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { PermissionDialog } from './PermissionDialog'
 import { useChatStore } from '../../stores/chatStore'
@@ -8,6 +9,89 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { fixtureCard, fixtureView } from '../kanban/kanbanFixture'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useTabStore } from '../../stores/tabStore'
+
+describe('Permission denial feedback', () => {
+  it.each(['scroll out of view', 'switch sessions'])('keeps the pending reason across %s', (action) => {
+    const { sessions } = useChatStore.getState()
+    const send = vi.spyOn(wsManager, 'send').mockImplementation(() => {})
+    const dialog = (id: string) => <PermissionDialog key={id} sessionId={id} requestId="req" toolName="Read" input={{}} alwaysAsks />
+    try {
+      const pending = { messages: [], pendingPermission: { requestId: 'req' } }
+      useChatStore.setState({ sessions: { first: pending, second: { ...pending } } as never })
+      const view = render(dialog('first'))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'show the diff' } })
+      if (action === 'switch sessions') {
+        view.rerender(dialog('second'))
+        expect(screen.getByRole('textbox')).toHaveValue('')
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'other reason' } })
+      } else {
+        view.rerender(<></>)
+      }
+      view.rerender(dialog('first'))
+      expect(screen.getByRole('textbox')).toHaveValue('show the diff')
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+      expect(send).toHaveBeenCalledWith('first', {
+        type: 'permission_response', requestId: 'req', allowed: false, reason: 'show the diff',
+      })
+      expect(useChatStore.getState().sessions.first?.pendingPermission).toBeNull()
+    } finally {
+      send.mockRestore()
+      useChatStore.setState({ sessions })
+    }
+  })
+
+  for (const locale of ['en', 'zh'] as const) {
+    it(`sends feedback only on denial in ${locale}`, () => {
+      const settings = useSettingsStore.getState()
+      const { sessions } = useChatStore.getState()
+      const send = vi.spyOn(wsManager, 'send').mockImplementation(() => {})
+      try {
+        useSettingsStore.setState({ locale })
+        for (const allowed of [true, false]) {
+          useChatStore.setState({ sessions: { pm: { messages: [], pendingPermission: { requestId: 'req' } } } as never })
+          const view = render(<PermissionDialog sessionId="pm" requestId="req" toolName="Read" input={{}} alwaysAsks />)
+          fireEvent.change(screen.getByRole('textbox', { name: locale === 'en' ? /reason/i : /原因/ }), { target: { value: 'show the diff' } })
+          const name = allowed ? (locale === 'en' ? 'Allow' : '允许') : (locale === 'en' ? 'Deny' : '拒绝')
+          fireEvent.click(screen.getByRole('button', { name }))
+          expect(send).toHaveBeenLastCalledWith('pm', {
+            type: 'permission_response', requestId: 'req', allowed,
+            ...(!allowed ? { reason: 'show the diff' } : {}),
+          })
+          expect(screen.queryByRole('textbox')).toBeNull()
+          view.unmount()
+        }
+      } finally {
+        send.mockRestore()
+        useChatStore.setState({ sessions })
+        useSettingsStore.setState({ locale: settings.locale })
+      }
+    })
+  }
+
+  it('denies on Enter only after the input method has finished composing', () => {
+    const { sessions } = useChatStore.getState()
+    const send = vi.spyOn(wsManager, 'send').mockImplementation(() => {})
+    try {
+      useChatStore.setState({ sessions: { pm: { messages: [], pendingPermission: { requestId: 'req' } } } as never })
+      render(<PermissionDialog sessionId="pm" requestId="req" toolName="Read" input={{}} alwaysAsks />)
+      const input = screen.getByRole('textbox')
+      fireEvent.change(input, { target: { value: '先看差异' } })
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+      expect(send).not.toHaveBeenCalled()
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+      expect(send).not.toHaveBeenCalled()
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenCalledWith('pm', {
+        type: 'permission_response', requestId: 'req', allowed: false, reason: '先看差异',
+      })
+      expect(screen.queryByRole('textbox')).toBeNull()
+    } finally {
+      send.mockRestore()
+      useChatStore.setState({ sessions })
+    }
+  })
+})
 
 describe('PermissionDialog for the project board', () => {
   beforeEach(() => {

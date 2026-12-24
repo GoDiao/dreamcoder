@@ -9,6 +9,7 @@ import { boardForProject, useKanbanStore } from '../../stores/kanbanStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useTranslation } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
+import { Input } from '../shared/ui/input'
 import { Button } from '../shared/ui/button'
 import { AwaitingApprovalBadge } from './AwaitingApprovalBadge'
 import { DiffViewer } from './DiffViewer'
@@ -202,7 +203,13 @@ function resolutionLabelKey(resolution: PermissionResolution | undefined): Trans
 }
 
 export function PermissionDialog({ sessionId, requestId, toolName, input, description, alwaysAsks, resolution }: Props) {
+  const reason = useChatStore((s) => {
+    const pending = s.sessions[sessionId]?.pendingPermission
+    return pending?.requestId === requestId ? pending.denialDraft ?? '' : ''
+  })
+  const setDenialDraft = useChatStore((s) => s.setDenialDraft)
   const respondToPermission = useChatStore((s) => s.respondToPermission)
+  const deny = () => respondToPermission(sessionId, requestId, false, { reason })
   const isPending = useChatStore((s) =>
     s.sessions[sessionId]?.pendingPermission?.requestId === requestId,
   )
@@ -318,7 +325,20 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
       </div>
 
       {isPending && (
-        <div className="flex items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+          <Input
+            key={requestId}
+            value={reason}
+            onChange={(event) => setDenialDraft(sessionId, requestId, event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                event.preventDefault()
+                deny()
+              }
+            }}
+            aria-label={t('permission.denyReason')}
+            placeholder={t('permission.denyReason')}
+          />
           <Button
             size="sm"
             onClick={() => respondToPermission(sessionId, requestId, true)}
@@ -340,7 +360,7 @@ export function PermissionDialog({ sessionId, requestId, toolName, input, descri
           <Button
             variant="destructive"
             size="sm"
-            onClick={() => respondToPermission(sessionId, requestId, false)}
+            onClick={deny}
           >
             <X data-icon="inline-start" aria-hidden="true" />
             {t('permission.deny')}

@@ -33,6 +33,7 @@ export type SessionRepository = {
 }
 
 export type PendingPermission = {
+  agentId?: string
   requestId: string
   toolName: string
   toolUseId?: string
