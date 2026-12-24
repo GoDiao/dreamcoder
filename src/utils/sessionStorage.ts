@@ -28,6 +28,8 @@ import {
   getSessionId,
   getSessionProjectDir,
   isSessionPersistenceDisabled,
+  setLastEmittedDate,
+  setSessionStartContext,
   switchSession,
 } from '../bootstrap/state.js'
 import { builtInCommandNames } from '../commands.js'
@@ -49,6 +51,7 @@ import {
   type LogOption,
   type PersistedWorktreeSession,
   type SerializedMessage,
+  type SessionStartContext,
   sortLogs,
   type TranscriptMessage,
 } from '../types/logs.js'
@@ -559,6 +562,8 @@ class Project {
   // object = currently in worktree. reAppendSessionMetadata writes null so
   // --resume knows the session exited (vs. crashed while inside).
   currentSessionWorktree: PersistedWorktreeSession | null | undefined
+  currentSessionStartContext: SessionStartContext | undefined
+  pendingSessionStartContext: SessionStartContext | undefined
   currentSessionPrNumber: number | undefined
   currentSessionPrUrl: string | undefined
   currentSessionPrRepository: string | undefined
@@ -778,6 +783,14 @@ class Project {
       }
     }
 
+    if (this.pendingSessionStartContext !== undefined) {
+      appendEntryToFile(this.sessionFile, {
+        type: 'session-start-context',
+        context: this.pendingSessionStartContext,
+        sessionId,
+      })
+      this.pendingSessionStartContext = undefined
+    }
     // lastPrompt is re-appended so readLiteMetadata can show what the
     // user was most recently doing. Written first so customTitle/tag/etc
     // land closer to EOF (they're the more critical fields for tail reads).
@@ -1232,6 +1245,8 @@ class Project {
       // Mode entries can always be appended
       void this.enqueueWrite(sessionFile, entry)
     } else if (entry.type === 'worktree-state') {
+      void this.enqueueWrite(sessionFile, entry)
+    } else if (entry.type === 'session-start-context') {
       void this.enqueueWrite(sessionFile, entry)
     } else if (entry.type === 'content-replacement') {
       // Content replacement records can always be appended. Subagent records
@@ -2627,12 +2642,25 @@ export function getCurrentSessionAgentColor(): string | undefined {
   return getProject().currentSessionAgentColor
 }
 
+function lastDateChangeFromHistory(
+  messages: ReadonlyArray<{ type?: string; attachment?: { type?: string; newDate?: string } }> | undefined,
+): string | null {
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
+    const message = messages![i]
+    if (message?.type === 'attachment' && message.attachment?.type === 'date_change' && message.attachment.newDate) {
+      return message.attachment.newDate
+    }
+  }
+  return null
+}
+
 /**
  * Restore session metadata into in-memory cache on resume.
  * Populates the cache so metadata is available for display (e.g. the
  * agent banner) and re-appended on session exit via reAppendSessionMetadata.
  */
 export function restoreSessionMetadata(meta: {
+  messages?: ReadonlyArray<{ type?: string; attachment?: { type?: string; newDate?: string } }>
   customTitle?: string
   tag?: string
   agentName?: string
@@ -2640,6 +2668,7 @@ export function restoreSessionMetadata(meta: {
   agentSetting?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  sessionStartContext?: SessionStartContext
   prNumber?: number
   prUrl?: string
   prRepository?: string
@@ -2655,6 +2684,14 @@ export function restoreSessionMetadata(meta: {
   if (meta.mode) project.currentSessionMode = meta.mode
   if (meta.worktreeSession !== undefined)
     project.currentSessionWorktree = meta.worktreeSession
+  if (meta.sessionStartContext) {
+    project.currentSessionStartContext = meta.sessionStartContext
+    project.pendingSessionStartContext = undefined
+    setSessionStartContext(meta.sessionStartContext)
+    setLastEmittedDate(
+      lastDateChangeFromHistory(meta.messages) ?? meta.sessionStartContext.isoDate,
+    )
+  }
   if (meta.prNumber !== undefined)
     project.currentSessionPrNumber = meta.prNumber
   if (meta.prUrl) project.currentSessionPrUrl = meta.prUrl
@@ -2677,9 +2714,19 @@ export function clearSessionMetadata(): void {
   project.currentSessionMode = undefined
   project.pendingPermissionMode = undefined
   project.currentSessionWorktree = undefined
+  project.currentSessionStartContext = undefined
+  project.pendingSessionStartContext = undefined
+  setSessionStartContext(null)
   project.currentSessionPrNumber = undefined
   project.currentSessionPrUrl = undefined
   project.currentSessionPrRepository = undefined
+}
+
+export function clearSessionStartContext(): void {
+  const project = getProject()
+  project.currentSessionStartContext = undefined
+  project.pendingSessionStartContext = undefined
+  setSessionStartContext(null)
 }
 
 /**
@@ -2808,6 +2855,30 @@ export function saveWorktreeState(
       worktreeSession: stripped,
       sessionId: getSessionId(),
     })
+  }
+}
+
+export function saveSessionStartContext(context: SessionStartContext): void {
+  const project = getProject()
+  const previous = project.currentSessionStartContext
+  if (
+    previous &&
+    previous.gitStatus === context.gitStatus &&
+    previous.claudeMd === context.claudeMd &&
+    previous.isoDate === context.isoDate
+  ) {
+    return
+  }
+  project.currentSessionStartContext = context
+  if (project.sessionFile) {
+    project.pendingSessionStartContext = undefined
+    appendEntryToFile(project.sessionFile, {
+      type: 'session-start-context',
+      context,
+      sessionId: getSessionId(),
+    })
+  } else {
+    project.pendingSessionStartContext = context
   }
 }
 
@@ -2999,11 +3070,12 @@ const METADATA_TYPE_MARKERS = [
   '"type":"agent-setting"',
   '"type":"mode"',
   '"type":"worktree-state"',
+  '"type":"session-start-context"',
   '"type":"pr-link"',
 ]
 const METADATA_MARKER_BUFS = METADATA_TYPE_MARKERS.map(m => Buffer.from(m))
-// Longest marker is 22 bytes; +1 for leading `{` = 23.
-const METADATA_PREFIX_BOUND = 25
+// Longest marker is 30 bytes; +1 for leading `{` = 31.
+const METADATA_PREFIX_BOUND = 32
 
 // null = carry spans whole chunk. Skips concat when carry provably isn't
 // a metadata line (markers sit at byte 1 after `{`).
@@ -3365,6 +3437,7 @@ export async function loadTranscriptFile(
   prRepositories: Map<UUID, string>
   modes: Map<UUID, string>
   worktreeStates: Map<UUID, PersistedWorktreeSession | null>
+  sessionStartContexts: Map<UUID, SessionStartContext>
   fileHistorySnapshots: Map<UUID, FileHistorySnapshotMessage>
   attributionSnapshots: Map<UUID, AttributionSnapshotMessage>
   contentReplacements: Map<UUID, ContentReplacementRecord[]>
@@ -3383,6 +3456,7 @@ export async function loadTranscriptFile(
   const prRepositories = new Map<UUID, string>()
   const modes = new Map<UUID, string>()
   const worktreeStates = new Map<UUID, PersistedWorktreeSession | null>()
+  const sessionStartContexts = new Map<UUID, SessionStartContext>()
   const fileHistorySnapshots = new Map<UUID, FileHistorySnapshotMessage>()
   const attributionSnapshots = new Map<UUID, AttributionSnapshotMessage>()
   const contentReplacements = new Map<UUID, ContentReplacementRecord[]>()
@@ -3477,6 +3551,8 @@ export async function loadTranscriptFile(
           modes.set(entry.sessionId, entry.mode)
         } else if (entry.type === 'worktree-state' && entry.sessionId) {
           worktreeStates.set(entry.sessionId, entry.worktreeSession)
+        } else if (entry.type === 'session-start-context' && entry.sessionId) {
+          sessionStartContexts.set(entry.sessionId, entry.context)
         } else if (entry.type === 'pr-link' && entry.sessionId) {
           prNumbers.set(entry.sessionId, entry.prNumber)
           prUrls.set(entry.sessionId, entry.prUrl)
@@ -3514,6 +3590,9 @@ export async function loadTranscriptFile(
         continue
       }
       if (isTranscriptMessage(entry)) {
+        if (isCompactBoundaryMessage(entry)) {
+          sessionStartContexts.delete(entry.sessionId as UUID)
+        }
         if (entry.parentUuid && progressBridge.has(entry.parentUuid)) {
           entry.parentUuid = progressBridge.get(entry.parentUuid) ?? null
         }
@@ -3534,6 +3613,8 @@ export async function loadTranscriptFile(
         modes.set(entry.sessionId, entry.mode)
       } else if (entry.type === 'worktree-state' && entry.sessionId) {
         worktreeStates.set(entry.sessionId, entry.worktreeSession)
+      } else if (entry.type === 'session-start-context' && entry.sessionId) {
+        sessionStartContexts.set(entry.sessionId, entry.context)
       } else if (entry.type === 'pr-link' && entry.sessionId) {
         prNumbers.set(entry.sessionId, entry.prNumber)
         prUrls.set(entry.sessionId, entry.prUrl)
@@ -3661,6 +3742,7 @@ export async function loadTranscriptFile(
     prRepositories,
     modes,
     worktreeStates,
+    sessionStartContexts,
     fileHistorySnapshots,
     attributionSnapshots,
     contentReplacements,
@@ -3679,6 +3761,7 @@ async function loadSessionFile(sessionId: UUID): Promise<{
   tags: Map<UUID, string>
   agentSettings: Map<UUID, string>
   worktreeStates: Map<UUID, PersistedWorktreeSession | null>
+  sessionStartContexts: Map<UUID, SessionStartContext>
   fileHistorySnapshots: Map<UUID, FileHistorySnapshotMessage>
   attributionSnapshots: Map<UUID, AttributionSnapshotMessage>
   contentReplacements: Map<UUID, ContentReplacementRecord[]>
@@ -3732,6 +3815,7 @@ export async function getLastSessionLog(
     tags,
     agentSettings,
     worktreeStates,
+    sessionStartContexts,
     fileHistorySnapshots,
     attributionSnapshots,
     contentReplacements,
@@ -3774,6 +3858,7 @@ export async function getLastSessionLog(
       contentReplacements.get(sessionId) ?? [],
     ),
     worktreeSession: worktreeStates.get(sessionId),
+    sessionStartContext: sessionStartContexts.get(sessionId),
   }
 }
 

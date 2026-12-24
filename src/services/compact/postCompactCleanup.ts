@@ -8,7 +8,10 @@ import {
 import { clearSpeculativeChecks } from '../../tools/BashTool/bashPermissions.js'
 import { clearClassifierApprovals } from '../../utils/classifierApprovals.js'
 import { resetGetMemoryFilesCache } from '../../utils/claudemd.js'
-import { clearSessionMessagesCache } from '../../utils/sessionStorage.js'
+import {
+  clearSessionMessagesCache,
+  clearSessionStartContext,
+} from '../../utils/sessionStorage.js'
 import { clearBetaTracingState } from '../../utils/telemetry/betaSessionTracing.js'
 
 /**
@@ -53,6 +56,7 @@ export function runPostCompactCleanup(querySource?: QuerySource): void {
 
     getSystemContext.cache.clear?.()
     getGitStatus.cache.clear?.()
+    clearSessionStartContext()
   }
   clearSystemPromptSections()
   clearClassifierApprovals()

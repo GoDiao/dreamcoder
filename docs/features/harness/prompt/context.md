@@ -124,7 +124,7 @@
 
 ### T-CTX-06 「会话内只算一次」的上下文实际是每个 CLI 进程算一次；桌面端切换 effort、模型或进出 bypass 模式都会重启 CLI，git 状态、指令文件、日期全部重算，前缀缓存失配，钩子输出和嵌套 CLAUDE.md 重复追加
 
-- 状态：部分修复（#270）：恢复时按历史去重嵌套 CLAUDE.md，SessionStart(resume) 输出与上一份相同时不再追加。git 状态、指令文件、日期改为写进历史的附件另开 issue。
+- 状态：部分修复（#270、#334）：恢复时按历史去重嵌套 CLAUDE.md，SessionStart(resume) 输出与上一份相同时不再追加。git 状态、指令文件、日期改为写进历史的附件另开 issue。#334 把三者写进 transcript 的 `session-start-context` 条目（会话启动时写一次，值不变不重复追加），恢复时从 transcript 取回并清掉上下文的 memoize 缓存，重启后的首个请求沿用首份值；压缩后丢弃该条目并重新记录。未覆盖：SessionStart 钩子输出跨重启仍会追加；effort 重启属服务器侧；指令文件变化仍不送达。
 - 类型：问题
 - 严重程度：中
 - 体量：重启后第一个请求的整段 system 与历史全部按未命中计费（system 约 2.6 万字符加历史，体量见 comparison/request-cache.md Q7）；钩子输出视钩子而定，每次重启追加一份
