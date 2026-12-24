@@ -1,8 +1,21 @@
+import { timingSafeEqual } from 'node:crypto'
 import { H5AccessService } from '../services/h5AccessService.js'
 
 type AuthResult = { valid: boolean; error?: string }
 
-function parseBearerToken(authHeader: string | null): AuthResult & { token?: string } {
+export function tokensEqual(
+  expected: string | null | undefined,
+  actual: string | null | undefined,
+): boolean {
+  if (!expected || !actual) {
+    return false
+  }
+  const left = Buffer.from(expected)
+  const right = Buffer.from(actual)
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
+export function parseBearerToken(authHeader: string | null): AuthResult & { token?: string } {
   if (!authHeader) {
     return { valid: false, error: 'Missing Authorization header' }
   }

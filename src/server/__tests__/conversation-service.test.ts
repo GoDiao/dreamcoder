@@ -601,6 +601,37 @@ describe('ConversationService', () => {
     expect(args).toContain('--worktree-base-ref')
     expect(args).toContain('feature/rail')
   })
+
+  test('buildChildEnv injects the per-launch proxy token into CLI env without persisting it to settings.json', async () => {
+    const proxyToken = 'f'.repeat(64)
+    ProviderService.setProxyToken(proxyToken)
+    try {
+      const providerService = new ProviderService()
+      const provider = await providerService.addProvider({
+        presetId: 'custom',
+        name: 'Proxied OpenAI',
+        apiKey: 'upstream-secret-key',
+        baseUrl: 'https://api.openai.example/v1',
+        apiFormat: 'openai_chat',
+        models: [{ id: 'gpt-5-mini' }],
+      })
+      await providerService.activateProvider(provider.id)
+
+      const settingsRaw = await fs.readFile(path.join(tmpDir, 'dreamcoder', 'settings.json'), 'utf-8')
+      const settingsJson = JSON.parse(settingsRaw) as { env?: Record<string, string> }
+      expect(settingsJson.env?.ANTHROPIC_API_KEY).toBe('proxy-managed')
+      expect(settingsRaw).not.toContain(proxyToken)
+
+      const service = new ConversationService() as any
+      const explicitEnv = (await service.buildChildEnv('/tmp', undefined, {
+        providerId: provider.id,
+        model: 'gpt-5-mini',
+      })) as Record<string, string>
+      expect(explicitEnv.ANTHROPIC_API_KEY).toBe(proxyToken)
+    } finally {
+      ProviderService.setProxyToken(null)
+    }
+  })
 })
 
 function sanitizeMemoryPath(value: string): string {

@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import { useState } from 'react'
-import { saveAndVerifyH5Connection } from '../../lib/desktopRuntime'
+import { isH5ConnectionRequiredError, saveAndVerifyH5Connection } from '../../lib/desktopRuntime'
+import { useTranslation } from '../../i18n'
 import { Button } from '../shared/ui/button'
 import { LabeledInput } from '../shared/LabeledInput'
 
@@ -19,6 +20,7 @@ export function H5ConnectionView({
   const [token, setToken] = useState('')
   const [error, setError] = useState(initialError ?? '')
   const [submitting, setSubmitting] = useState(false)
+  const t = useTranslation()
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -30,7 +32,11 @@ export function H5ConnectionView({
       onConnected()
     } catch (submitError) {
       setError(
-        submitError instanceof Error ? submitError.message : 'Unable to connect to the H5 server.',
+        isH5ConnectionRequiredError(submitError) && submitError.reason === 'h5-disabled'
+          ? t('h5Auth.disabledError')
+          : submitError instanceof Error
+            ? submitError.message
+            : 'Unable to connect to the H5 server.',
       )
     } finally {
       setSubmitting(false)

@@ -3,6 +3,7 @@ import { useTranslation } from '../../i18n'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { Modal } from '../shared/Modal'
+import { AuthImage } from '../shared/AuthImage'
 
 type GalleryImage = {
   src: string
@@ -64,7 +65,7 @@ export function ImageGalleryModal({ open, images, activeIndex, onClose, onSelect
         </div>
 
         <div className="flex max-h-[70vh] items-center justify-center overflow-hidden rounded-2xl bg-muted">
-          <img src={activeImage.src} alt={activeImage.name} className="max-h-[70vh] w-full object-contain" />
+          <AuthImage src={activeImage.src} alt={activeImage.name} className="max-h-[70vh] w-full object-contain" />
         </div>
 
         {images.length > 1 && (
@@ -81,7 +82,7 @@ export function ImageGalleryModal({ open, images, activeIndex, onClose, onSelect
                     : 'border-border'
                 }`}
               >
-                <img src={image.src} alt={image.name} className="h-16 w-16 object-cover" />
+                <AuthImage src={image.src} alt={image.name} className="h-16 w-16 object-cover" />
               </button>
             ))}
           </div>

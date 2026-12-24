@@ -205,6 +205,9 @@ curl -fsS -X PATCH "${BASE_URL}/api/sessions/${SESSION_ID}" \
 CURRENT_MODEL="$(fetch_json_field "${BASE_URL}/api/models/current" 'console.log(data.model?.name || data.model?.id || "current")')"
 TAB_STATE="{\"openTabs\":[{\"sessionId\":\"${SESSION_ID}\",\"title\":\"${UNIQUE_TITLE}\",\"type\":\"session\"}],\"activeTabId\":\"${SESSION_ID}\"}"
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/e2e-h5-auth.sh"
+WEB_URL="$(e2e_prepare_h5_url "${BASE_URL}" "${WEB_URL}")"
+
 "${AB[@]}" open "${WEB_URL}" >>"${BROWSER_LOG}" 2>&1
 "${AB[@]}" wait 1200 >>"${BROWSER_LOG}" 2>&1
 "${AB[@]}" eval "localStorage.setItem('dreamcoder-locale', 'en'); localStorage.setItem('dreamcoder-open-tabs', '${TAB_STATE}'); location.reload();" >>"${BROWSER_LOG}" 2>&1

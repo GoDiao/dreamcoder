@@ -160,7 +160,8 @@ wait_for_url "http://127.0.0.1:${API_PORT}/health"
 wait_for_url "http://127.0.0.1:${WEB_PORT}"
 
 AB=(agent-browser --session "${SESSION_NAME}")
-APP_URL="http://127.0.0.1:${WEB_PORT}"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/e2e-h5-auth.sh"
+APP_URL="$(e2e_prepare_h5_url "http://127.0.0.1:${API_PORT}" "http://127.0.0.1:${WEB_PORT}")"
 UPSTREAM_URL="http://127.0.0.1:${UPSTREAM_PORT}"
 
 "${AB[@]}" open "${APP_URL}" >/dev/null

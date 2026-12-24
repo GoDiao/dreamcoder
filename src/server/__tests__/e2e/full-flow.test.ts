@@ -280,12 +280,19 @@ describe('E2E: Full Flow', () => {
   })
 
   it('should handle CORS preflight', async () => {
-    const res = await fetch(`${baseUrl}/api/status`, {
+    const trustedRes = await fetch(`${baseUrl}/api/status`, {
       method: 'OPTIONS',
-      headers: { 'Origin': 'http://localhost:3000' },
+      headers: { Origin: 'dreamcoder://localhost' },
     })
-    expect(res.status).toBe(204)
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000')
+    expect(trustedRes.status).toBe(204)
+    expect(trustedRes.headers.get('Access-Control-Allow-Origin')).toBe('dreamcoder://localhost')
+
+    const untrustedRes = await fetch(`${baseUrl}/api/status`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:3000' },
+    })
+    expect(untrustedRes.status).toBe(403)
+    expect(untrustedRes.headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 
   it('should return 404 for unknown API', async () => {

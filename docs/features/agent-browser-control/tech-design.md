@@ -27,7 +27,7 @@
 - 不支持跨域 iframe 内的元素（第一版）。
 - 不新增运行时依赖。
 - 与其他浏览器工具的对比基准不在本 PR（见「后续工作」）。
-- 不修 sidecar 把回环 Origin 视为本地可信的既有问题（见威胁模型），另开 issue。
+- sidecar 回环信任加固已在 #325（#220）实现：桌面端启动令牌与受信任 Origin 校验已接入 `classifyH5Request`（见威胁模型）。
 
 ## 现状
 
@@ -52,7 +52,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
 
 ### 通道：sidecar 与主进程
 
-**做法**：主进程生成 32 字节随机令牌，拉起 sidecar 时通过标准输入管道写入一次（`desktop/electron/sidecar.ts` 现在的标准输入是 `ignore`，改成管道）。sidecar 读到后只放在内存里，不写环境变量、文件或命令行。sidecar 开 `/browser-host` WebSocket，只接受回环客户端且令牌匹配。主进程去连。
+**做法**：主进程每次启动时生成一对 32 字节随机令牌（`browserHostToken` 与 `desktopToken`），拉起 sidecar（带 `--desktop-auth`）时以空格分隔通过标准输入管道写入一次（`desktop/electron/sidecar.ts`）。sidecar 读到后只放在内存里，不写环境变量、文件或命令行，并同时在内存中生成独立的每启动 `proxyToken` 供 CLI 子进程调用本地 `/proxy/` 使用。sidecar 开 `/browser-host` WebSocket，只接受回环客户端且 `browserHostToken` 匹配；主进程去连。桌面渲染进程通过 `shell:invoke` 获取 `desktopToken` 后，以 `Authorization: Bearer`（以及 WebSocket 升级请求的 `?token=`）与 sidecar 通信。
 
 - **方向**：sidecar 发命令（带请求编号），主进程回结果，并上报事件（导航、文档变化、对话框、view 登记与关闭）。
 - **断线**：进行中的请求全部以「连接断开，动作可能已经执行，先检查再重试」失败，**不重放**，因为没收到响应不等于动作没发生。主进程会重连连接本身；连接期间只允许一个，第二个连接被拒。单次调用 60 秒超时。
@@ -170,7 +170,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
 
 - **弹窗三档**：拒绝、本次允许、本会话信任。本会话信任保存在 sidecar 内存里，按会话记录，CLI 进程停止（含重启）时清空；用户点「停止」只取消待决弹窗，不清空信任。
 - **永久信任**：只在设置页管理。设置页列出已信任来源，可添加、删除，精确来源，不支持通配。存在 `<配置目录>/dreamcoder/browser-trust.json`，每次检查重读。设置页没有现成的浏览器区块（「清除浏览数据」在面板工具栏），列表放在「权限」页末尾。
-- **回复通道**：授权弹窗的选择和信任列表的增删，只经「渲染进程 → 主进程 → sidecar」的认证通道。sidecar 的开放接口（`/ws/<会话>` 的 `permission_response`、`/api/settings` 的写入）不接受这两类请求。原因：回环且没有 Origin 的请求被当作本地可信、不需要令牌（`h5AccessPolicy.ts` 的 `classifyH5Request`，`index.ts:155-246`），Agent 的 shell 否则可以自己批准自己的授权。H5 不能回复浏览器授权，与 #189「浏览器控制只在桌面端」一致。
+- **回复通道**：授权弹窗的选择和信任列表的增删，只经「渲染进程 → 主进程 → sidecar」的认证通道。sidecar 的开放接口（`/ws/<会话>` 的 `permission_response`、`/api/settings` 的写入）不接受这两类请求。桌面模式下 sidecar 要求所有受保护的回环请求携带启动时经标准输入下发的 `desktopToken` 且浏览器 `Origin` 仅信任桌面端来源（`dreamcoder://localhost` 或显式配置的回环开发地址），本地代理路由 `/proxy/` 则校验独立的每启动 `proxyToken`，Agent 的 shell 与任意本地网页均不再被当作本地可信桌面端；同时浏览器授权继续只走主进程认证通道作为纵深防御。H5 不能回复浏览器授权，与 #189「浏览器控制只在桌面端」一致。
 - **导航到未信任来源**：针对目标来源弹同一个窗；重定向落到未信任来源时，该来源上的操作暂停并弹窗（读不受影响）。
 - **待决授权的合并**：待决授权按（会话，来源，动作，是否仅一次）合并。同一来源上两个不同的动作显示两张卡，一次回复只结清自己那一张。
 - **本地页面里的外部 iframe**：`inspect` 返回 `frames`，即页面所有 frame 里去重后的非本地 http(s) 来源（`desktop/electron/browserHost.ts` 的 `embeddedOrigins`，不含顶层来源）。页面本身是本地的、又嵌了外部 frame 时，每个需要授权的操作（`click`、`type`、`press_key`、`back`、`evaluate`）依次为每个 frame 来源申请授权。这些授权只管这一次操作：卡片上没有「本会话信任」（`allowSession` 为 false，sidecar 也忽略 `session` 回复），不写永久信任列表，Bypass 模式下也每次都问；已经信任的来源（永久或本会话）不再问。等待之后重新 inspect，文档代数、来源或 frame 列表变了，就以 `target_changed` 失败，不执行。顶层是外部页面、又嵌了第三方 frame 时不变：授权对象是顶层来源，等待后只核对代数与来源。
@@ -281,7 +281,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
 - **已信任来源上无额外闸门**：Agent 能点提交、发消息。
 - **Agent 有 shell**：同一用户的 shell 能做的事，授权拦不住。本设计做到的：通道令牌经标准输入传递，不在环境、命令行或文件里；授权回复和信任列表写入只走主进程通道，shell 不能通过开放的 WebSocket 或 HTTP 接口自己批准。做不到的：信任列表文件在磁盘上，shell 可以直接改写；已读进上下文的内容诱导 Agent 在 Bypass 模式下执行命令，无法做污点追踪。已记录为缺口。
 - **会话令牌**：每个会话的 MCP 令牌与地址仍经 CLI 子进程的环境到达（`src/server/browserHost/childEnv.ts`）。`setupBrowserControlMCP`（`src/main.tsx` 传入 `process.env`）读完立即把这两个变量从 `process.env` 删除，之后由 CLI 拉起的进程（Bash 工具、钩子、stdio MCP 服务器）不再继承。没有补上的缺口：CLI 进程启动时的初始环境，同一用户的其他进程仍能读到（例如 macOS 上的 `ps eww`，推断，未实测），拿到令牌就能驱动该会话的标签。这一条暂时接受。与通道令牌（上面已否决环境传递）的区别：通道令牌能以主进程身份连上通道，回复授权、改信任列表；会话令牌按会话签发，只给该会话的浏览器工具，授权在 sidecar，绕过 MCP 层得不到更多权限。
-- **既有问题，不在本 PR 修**：`h5AccessPolicy.ts` 的 `classifyH5Request` 把回环且无 Origin（或任何回环 Origin）的请求视为本地可信。后果：现有的工具权限提示（`permission_response`）同样能被 Agent 的 shell 自己回复；Agent 打开的 localhost 页面若被第三方内容攻陷，可能请求 sidecar 的本地接口。Agent 自己也能走到回环页面：导航到本地页面（`http://localhost:*`、`127.0.0.1:*`、`dreamcoder-project://`）和在其上 `evaluate` 都不需要授权，所以 Agent 控制的回环页面，不需要 shell 就是通向 sidecar 回环可信路由的一条路径。这一条与 `classifyH5Request` 的修复一并跟踪，不在本 PR 修；读代码得出，没有实测；尚未建 issue。
+- **回环信任加固（已在 #325 / #220 实现）**：此前 `h5AccessPolicy.ts` 的 `classifyH5Request` 会把回环且无 Origin 或任意回环 Origin 的请求视为本地可信。该问题已在 #325（#220）中修复：桌面端启动 sidecar 时强制 `--desktop-auth` 并经标准输入传递 `desktopToken`，`classifyH5Request` 仅信任桌面端 Origin（`dreamcoder://localhost` 或显式配置的回环开发地址）并校验 `desktopToken`，本地代理 `/proxy/` 校验独立的每启动 `proxyToken`；Agent 的 shell 与任意本地网页均不再被当作本地可信桌面端。同时浏览器授权继续只走主进程认证通道作为纵深防御。
 
 ## Windows
 
@@ -342,7 +342,7 @@ CLI ──HTTP MCP（每会话一个令牌）──▶ sidecar 的 browser 服�
   - 对外宣传只引用这个基准里用真产品跑出的结果。
   - 预算：专用 OpenRouter 测试 key 每周 1 美元，只够小规模试跑，正式跑要另行决定预算和模型。
 - **通配子域信任**、**跨域 iframe 支持**：有需求再做。
-- **sidecar 把回环 Origin 视为本地可信**的既有问题：另开 issue。
+- **sidecar 回环信任加固**：已在 #325（#220）完成。
 
 ## 待决
 
