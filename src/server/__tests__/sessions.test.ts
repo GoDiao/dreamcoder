@@ -10,6 +10,7 @@ import {
 } from '../services/repositoryLaunchService.js'
 import { conversationService } from '../services/conversationService.js'
 import { clearCommandsCache } from '../../commands.js'
+import { GOAL_LIMIT_OUTPUT_PREFIX } from '../../goals/goalHookMarker.js'
 import { parseJSONL } from '../../utils/json.js'
 import { createSessionBranch } from '../../utils/sessionBranching.js'
 import { sanitizePath } from '../../utils/sessionStoragePortable.js'
@@ -821,6 +822,37 @@ describe('SessionService', () => {
         id: 'goal-output',
         type: 'system',
         content: expect.stringContaining('Goal set: ship persisted goal'),
+      },
+      {
+        type: 'assistant',
+      },
+    ])
+  })
+
+  it('should keep the goal limit-reached output for desktop history restore', async () => {
+    const sessionId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    await writeSessionFile('-tmp-project', sessionId, [
+      makeSnapshotEntry(),
+      {
+        parentUuid: null,
+        isSidechain: false,
+        type: 'system',
+        subtype: 'local_command',
+        content: `<local-command-stdout>${GOAL_LIMIT_OUTPUT_PREFIX}2 tests still failing</local-command-stdout>`,
+        level: 'info',
+        timestamp: '2026-01-01T00:00:01.000Z',
+        uuid: 'goal-limit',
+      },
+      makeAssistantEntry('正常助手消息', crypto.randomUUID()),
+    ])
+
+    const messages = await service.getSessionMessages(sessionId)
+
+    expect(messages).toMatchObject([
+      {
+        id: 'goal-limit',
+        type: 'system',
+        content: expect.stringContaining(GOAL_LIMIT_OUTPUT_PREFIX),
       },
       {
         type: 'assistant',

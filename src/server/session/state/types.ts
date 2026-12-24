@@ -66,7 +66,6 @@ export type ActiveGoal = {
   objective?: string
   budget?: string
   elapsed?: string
-  continuations?: string
   message?: string
   updatedAt: number
 }

@@ -247,7 +247,9 @@ function GoalEventCard({ message }: { message: GoalEvent }) {
                 </div>
               ) : message.message ? (
                 <div className="whitespace-pre-wrap rounded-md px-2 py-1 text-xs leading-5 text-muted-foreground">
-                  {message.message}
+                  {message.action === 'limit_reached'
+                    ? t('chat.goalEvent.limitReason', { value: message.message })
+                    : message.message}
                 </div>
               ) : null}
               {metaDetails.length > 0 && (
